@@ -1,0 +1,4 @@
+name "draw-layouts"
+targetType "executable"
+dependency "dposterior" path=".."
+targetPath "../build"
