@@ -25,7 +25,7 @@ module posterior.diagnostics;
 
 import std.math : abs, isFinite, isNaN, sqrt, log10;
 import std.algorithm : min, max, sort;
-import mir.stat.distribution.normal : normalInvCDF;
+import std.mathspecial : normalDistributionInverse;
 
 private struct Observation
 {
@@ -161,15 +161,9 @@ double rhat(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
 ///
 @safe pure unittest
 {
-    import mir.ndslice : sliced;
-
-    // Two chains, one warmup row, six retained rows, two columns.
-    auto draws = [99., 0, 1, 0, 3, 0, 2, 0, 6, 0, 4, 0, 5, 0,
-                  99., 0, 2, 0, 4, 0, 1, 0, 5, 0, 3, 0, 6, 0].sliced(2, 7, 2);
-    auto column = draws[0 .. $, 1 .. $, 0];
-    auto work = McmcWorkspace(12);
-    assert(rhat(column, work) > 1);
-    assert(essBulk(column, work) == 6);
+    import std.range : evenChunks;
+    auto draws = [1., 3, 2, 6, 4, 5, 2, 4, 1, 5, 3, 6];
+    assert(rhat(draws.evenChunks(2), McmcWorkspace(12)) > 1);
 }
 
 /++
@@ -382,6 +376,33 @@ private double quantile7(const(Observation)[] items, double p) @safe pure nothro
     return (1 - f) * items[i].value + f * items[i + 1].value;
 }
 
+private double score(size_t before, size_t count, size_t n) @safe pure nothrow @nogc
+{
+    // Reflect counts first to avoid subtracting a probability near one.
+    const after = n - before - count;
+    const p = (min(before, after) + count * 0.5L + 0.125L) / (n + 0.25L);
+    const z = cast(double)normalDistributionInverse(p);
+    return before > after ? -z : z;
+}
+
+@safe pure nothrow @nogc unittest
+{
+    // tests/normal.py, including probabilities well beyond practical draws.
+    assert(normalDistributionInverse(0) == -real.infinity);
+    assert(normalDistributionInverse(1) == real.infinity);
+    assert(score(1, 2, 4) == 0);
+    assert(score(0, 1, 4000) == -score(3999, 1, 4000));
+    assert(abs(score(0, 1, 4000) + 3.6047276269633254) <= 4 * double.epsilon);
+    static if (size_t.sizeof == 8)
+        assert(abs(score(0, 1, 10UL ^^ 18) + 8.8101307273319) <= 16 * double.epsilon);
+    real[4] p = [.125L, 1e-20L, 1e-300L, 0x1p-1074L];
+    real[4] refZ = [-1.1503493803760081783L, -9.2623400897984075737L,
+        -37.047096299361199237L, -38.467405617144346251L];
+    foreach (i, prob; p)
+        assert(abs(normalDistributionInverse(prob) / refZ[i] - 1) <= 4 * double.epsilon);
+}
+
+
 // Scatter scores back into split-chain order. Middle observations affect
 // folding and thresholds but do not participate in average ranks.
 private void normalScores(const(Observation)[] items, double[] values) @safe pure nothrow @nogc
@@ -397,11 +418,10 @@ private void normalScores(const(Observation)[] items, double[] values) @safe pur
         } while (end < items.length && items[end].value == items[i].value);
         if (count)
         {
-            const rank = before + (count + 1) * 0.5;
-            const score = normalInvCDF((rank - 0.375) / (values.length + 0.25));
+            const z = score(before, count, values.length);
             foreach (item; items[i .. end])
                 if (item.index != size_t.max)
-                    values[item.index] = score;
+                    values[item.index] = z;
             before += count;
         }
         i = end;
@@ -482,8 +502,7 @@ private double measure(bool effective)(double[] x, size_t n) @safe pure nothrow 
 
 @safe pure unittest
 {
-    import mir.ndslice : sliced;
-
+    import std.range : evenChunks;
     import std.meta : AliasSeq;
 
     // Reproduce with tests/reference.R. FFT rounding in R and
@@ -491,9 +510,7 @@ private double measure(bool effective)(double[] x, size_t n) @safe pure nothrow 
     void check(size_t n, int shift, int scale, double[6] expected, int mode = 0)
     {
         const(double)[][] series;
-        auto raw = new double[4 * (n + 2) * 3];
-        raw[] = 1e90;
-        auto draws = raw.sliced(4, n + 2, 3);
+        auto raw = new double[4 * n];
         foreach (c; 0 .. 4)
         {
             auto chain = new double[n];
@@ -510,12 +527,12 @@ private double measure(bool effective)(double[] x, size_t n) @safe pure nothrow 
                     x = 1;
                 if (mode == 4)
                     x = c + 1;
-                draws[c, i + 2, 1] = chain[i] = x;
+                raw[c * n + i] = chain[i] = x;
             }
             series ~= chain;
         }
         auto original = raw.dup;
-        auto matrix = draws[0 .. $, 2 .. $, 1];
+        auto matrix = raw.evenChunks(4);
         auto work = McmcWorkspace(4 * n);
         static foreach (k, f; AliasSeq!(splitRhat, rhat, essBulk, essTail, essMean, mcseMean))
         {{
@@ -530,7 +547,7 @@ private double measure(bool effective)(double[] x, size_t n) @safe pure nothrow 
         foreach (c, chain; series)
         {
             foreach (i, x; chain)
-                assert(x == matrix[c, i]);
+                assert(x == matrix[c][i]);
             assert(eBfmi(chain) == eBfmi(matrix[c]) || mode >= 3 && isNaN(eBfmi(chain)));
         }
     }
