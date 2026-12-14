@@ -5,6 +5,13 @@ and rectangular. Reuse work sequentially, including across parameters.
 module posterior.summary;
 
 import posterior.diagnostics;
+import posterior.collection : DrawCollection;
+import std.traits : isInstanceOf;
+
+import posterior.result : Draws;
+import std.traits : Unqual;
+
+private enum isCollection(C) = isInstanceOf!(DrawCollection, C) || is(Unqual!C == Draws);
 import posterior.draws : drawCount;
 import std.math : abs, frexp, isFinite, isNaN, sqrt;
 import std.algorithm : min, max, sort;
@@ -208,6 +215,35 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
     immutable x = [[1., 3, 2, 6, 4, 5], [2., 4, 1, 5, 3, 7]];
     auto s = summarizeDraws!(Statistic.moments | Statistic.median)(x);
     assert(s.median == 3.5 && isNaN(s.rhat));
+}
+
+/++
+Params:
+    stats = Statistic flags, all by default.
+    C = Draws or a DrawCollection from asDraws, fromPhases or a selection.
+    draws = Borrowed scalar variables in the selected phase and name order.
+Returns: GC-allocated array with one Summary per variable. Reuses one workspace
+    across variables. Use summarizeParameters for caller-provided storage.
++/
+Summary[] summarizeDraws(uint stats = Statistic.all, C)(C draws)
+    if (isCollection!C)
+{
+    auto results = new Summary[draws.length];
+    McmcWorkspace work;
+    static if (stats & ~Statistic.moments)
+        work = McmcWorkspace(draws.drawCount);
+    summarizeParameters!stats(draws, work, results);
+    return results;
+}
+
+///
+@safe pure unittest
+{
+    import posterior.collection : asDraws;
+    auto x = asDraws([99., 98, 2, 3, 4, 5], [1, 3, 2], ["a", "b"], 1);
+    auto s = summarizeDraws(x.select("b", "a"));
+    assert(s[0].mean == 4 && s[1].mean == 3);
+    assert(summarizeDraws!(Statistic.moments)(x.warmup)[0].mean == 99);
 }
 
 /++

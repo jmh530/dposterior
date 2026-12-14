@@ -2,6 +2,8 @@
 module posterior;
 public import posterior.diagnostics;
 public import posterior.draws;
+public import posterior.result;
+public import posterior.collection;
 public import posterior.probability;
 public import posterior.interval;
 public import posterior.summary;
@@ -59,4 +61,21 @@ public import posterior.summary;
     assert(output[0].median == 3.5 && output[1].mean == 35);
     const theta = parameters[0];
     assert(summarizeDraws(theta).mean == 3.5);
+}
+
+@safe pure unittest
+{
+    static void check(C)(C x, McmcWorkspace work) @safe pure nothrow @nogc
+    {
+        Summary[1] output;
+        assert(summarizeParameters(x.sampling, work, output[]));
+        assert(output[0].mean == 3.5);
+        assert(summarizeDraws(x.warmup[0], work).mean == 99);
+        assert(x.all[0][0][0] == 99);
+    }
+
+    immutable data = [99., 1, 2, 3, 4, 5, 6];
+    auto work = McmcWorkspace(7);
+    check(asDraws(data, [1, 7, 1], ["theta"], 1), work);
+    check(fromPhases([[data[1 .. $]]], [[data[0 .. 1]]], ["theta"]), work);
 }
