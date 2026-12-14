@@ -2,6 +2,22 @@
 
 Analyze posterior draws in D with Phobos alone. Start with native arrays, independent chain buffers, Phobos `evenChunks` or a borrowed strided column. Use a named collection to keep track of saved warmup, or pass post-warmup matrices directly. The core needs no Mir, Stan, R or Python.
 
+## Installation
+
+Until 0.1.0 is published, use the local setup below. Once the release is available, choose one dependency in your project's `dub.sdl`.
+
+For the standalone core, use
+
+```sdl
+dependency "dposterior" version="~>0.1.0"
+```
+
+For the core with Mir ndslice support, use
+
+```sdl
+dependency "dposterior:mir" version="~>0.1.0"
+```
+
 ## Run locally
 
 From this checkout run `dub run --root=examples/core`. In another project add a path dependency in `dub.sdl`, adjusting the path to this checkout.
@@ -122,6 +138,5 @@ auto trace = fit.select("theta").all.asMir["theta"];
 - [Choosing statistics, preserving pairing and reusing memory](docs/analysis.md)
 - [Reference generation, compiler matrix and client probes](docs/validation.md)
 - [Performance measurements and reproduction](benchmarks/README.md)
-- [Local progress and outstanding release tasks](PROGRESS.md)
 
-Run `dub test` for the core and `dub test :mir` for the adapter. Generate module documentation with `dub build --build=docs` and `dub build :mir --build=docs`. The client probes and benchmarks are separate opt-in programs. This is a local release candidate under [Apache-2.0](LICENSE).
+Run `dub test` for the core and `dub test :mir` for the adapter. Generate module documentation with `dub build --build=docs` and `dub build :mir --build=docs`. The client probes and benchmarks are separate opt-in programs. The library is licensed under [Apache-2.0](LICENSE).
