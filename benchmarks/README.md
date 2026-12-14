@@ -8,6 +8,7 @@ $ldc = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'
 dub build --root=benchmarks --build=release --skip-registry=all --compiler="$ldc"
 ./build/draw-layouts.exe > build/layout.csv
 ./build/draw-layouts.exe reuse > build/reuse.csv
+./build/draw-layouts.exe metadata > build/metadata.csv
 ./build/draw-layouts.exe diagnostics > build/diagnostics.csv
 dub test --skip-registry=all --compiler="$ldc"
 Get-Content tests/reference.R -Raw | wsl -d Ubuntu -- Rscript -
@@ -160,3 +161,18 @@ On 64-bit targets `McmcWorkspace(4000)` has 96 kB of payload, a double and a (va
 Raw and rank-normalized split R-hat use sample variance within halves and between half means. Modern R-hat takes the maximum of rank-normalized and folded rank-normalized results. Average ranks use the Blom correction. Tail ESS takes the minimum of ESS for two inclusive indicators computed at the pooled 5% and 95% type 7 quantiles. Mean MCSE divides the full pooled sample standard deviation by the square root of raw mean ESS. ESS uses biased autocovariances, Geyer's positive monotone pairs, the final even lag and the posterior cap of retained count times its base-10 logarithm.
 
 Differences from posterior outside these fixtures are possible. The D functions reject any nonfinite input before splitting and use exact degeneracy for constants, while posterior uses an absolute epsilon test. Raw variance calculations can overflow or underflow at extreme finite scales. Near a zero autocorrelation pair, rounding can change which lags enter ESS.
+
+## Reusing the draw layout
+
+The `metadata` mode measures construction plus one of 16 rotating column lookups. Both paths use the same preallocated buffer of four chains by eight rows with two warmup rows. The fresh path builds a `Draws` index each time. The reuse path builds one `DrawLayout` before timing and calls `bind` for each fit. Each round alternates the run order and checks the sum of column indices. The table shows medians over seven measured rounds after warmup on Windows x86-64 with LDC 1.43.0 in release mode.
+
+| Columns | Names | Fresh | Reused | Fresh GC bytes per fit | Reused GC bytes per fit |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 32 | Distinct scalars | 3.39 us | 33 ns | 7,072 | 0 |
+| 32 | One vector | 6.08 us | 34 ns | 7,952 | 0 |
+| 512 | Distinct scalars | 56.65 us | 40 ns | 83,056 | 0 |
+| 512 | One vector | 77.93 us | 47 ns | 83,936 | 0 |
+| 4096 | Distinct scalars | 915.01 us | 45 ns | 390,256 | 0 |
+| 4096 | One vector | 883.71 us | 45 ns | 391,136 | 0 |
+
+Fresh construction uses 65,536 divided by the width repetitions per round. Reuse uses 262,144 repetitions so each timed batch lasts long enough to measure. GC bytes are differences in thread allocation counters. Timings vary with machine load and collection activity. The benchmark excludes inference, numerical buffer allocation and the initial cost of constructing the cached layout. Reuse requires identical names in identical order.

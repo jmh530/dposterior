@@ -332,8 +332,63 @@ void study(size_t n, size_t width, size_t prefix, bool checkOnly = false, bool d
     verify();
 }
 
+// Compare constructing metadata with binding new observations to a saved
+// layout. Include one scalar lookup in both cases and exclude data generation.
+private void studyLayoutReuse()
+{
+    import core.memory : GC;
+    import posterior.result : DrawLayout, Draws;
+    import std.conv : to;
+
+    writeln("width,grouped,reuse,round,repetitions,ns_per_fit,bytes_per_fit,checksum");
+    foreach (size_t width; [32, 512, 4096])
+    foreach (grouped; [false, true])
+    {
+        auto names = new string[width];
+        foreach (i, ref name; names)
+            name = grouped ? "x." ~ (i + 1).to!string : "x" ~ i.to!string;
+        auto labels = names.idup;
+        auto data = new double[4 * 8 * width];
+        size_t[3] shape = [4, 8, width];
+        auto layout = DrawLayout(labels);
+        string[16] queries;
+        size_t expected;
+        foreach (i, ref query; queries)
+        {
+            const column = i * width / queries.length;
+            query = labels[column];
+            expected += column;
+        }
+        foreach (round; 0 .. 8)
+        foreach (mode; 0 .. 2)
+        {
+            const reuse = (mode + round) % 2 != 0;
+            const reps = reuse ? 262144 : 65536 / width;
+            size_t checksum;
+            const before = GC.stats.allocatedInCurrentThread;
+            auto start = MonoTime.currTime;
+            foreach (i; 0 .. reps)
+            {
+                auto fit = reuse ? layout.bind(data, 4, 8, 2) : Draws(data, labels, shape, 2);
+                checksum += fit.columnIndex(queries[i % queries.length]);
+            }
+            const ns = (MonoTime.currTime - start).total!"nsecs";
+            const bytes = GC.stats.allocatedInCurrentThread - before;
+            enforce(checksum == expected * (reps / queries.length), "Column lookup mismatch");
+            if (round)
+                writeln(width, ",", grouped, ",", reuse, ",", round, ",", reps, ",",
+                    double(ns) / reps, ",", double(bytes) / reps, ",", checksum);
+        }
+    }
+}
+
 void main(string[] args)
 {
+    if (args.length == 2 && args[1] == "metadata")
+    {
+        studyLayoutReuse();
+        return;
+    }
     if (args.length == 2 && args[1] == "persistence")
     {
         import persistence : runPersistence;
@@ -386,7 +441,7 @@ void main(string[] args)
             }
         return;
     }
-    enforce(args.length == 1, "Expected diagnostics, persistence, scores, reuse or no argument");
+    enforce(args.length == 1, "Expected metadata, diagnostics, persistence, scores, reuse or no argument");
     study(9, 10, 0, true);
     study(11, 10, 3, true);
     foreach (w; [10, 100, 1000, 10000])

@@ -35,6 +35,62 @@ module posterior.result;
 
 import posterior.collection;
 
+/// Reusable column metadata for repeated fits with identical column order.
+/// A layout owns its name descriptors and index. It retains no observations.
+struct DrawLayout
+{
+    private immutable(Labels)* labels;
+
+    /++
+    Params:
+        names = Flattened column names in saved order, including diagnostics.
+    Returns: A reusable layout with an immutable name and component index.
+        Duplicate names keep the first matching column.
+    +/
+    this(scope immutable(string)[] names) @safe pure
+    {
+        labels = Labels.forResult(names);
+    }
+
+    /// Returns: Indexed column names in saved order, empty for a default layout.
+    @property immutable(string)[] names() const @safe pure nothrow @nogc
+    {
+        return labels ? labels.names : null;
+    }
+
+    /++
+    Params:
+        values = Mutable storage in chain, saved row, column order. Keep
+            the buffer live and stable for the lifetime of the result.
+        chains = Number of chains.
+        rows = Saved rows per chain, including any saved warmup.
+        savedWarmup = Leading warmup rows per chain, zero by default.
+    Returns: Draws sharing this index and the supplied values. The result
+        retains the index independently of the lifetime of this layout.
+    Throws: Exception if dimensions overflow, storage has the wrong size
+        or the saved warmup exceeds the row count.
+    +/
+    Draws bind(return scope double[] values, size_t chains, size_t rows,
+        size_t savedWarmup = 0) const @safe pure
+    {
+        return Draws([chains, rows, names.length], savedWarmup, names, values, labels);
+    }
+
+    ///
+    @safe pure unittest
+    {
+        import std.exception : assertThrown;
+        auto layout = DrawLayout(["b.1", "b.2"]);
+        auto a = layout.bind([1., 2], 1, 1);
+        auto b = layout.bind([3., 4, 5, 6], 1, 2, 1);
+        assert(a.sampling.names.ptr == b.sampling.names.ptr);
+        assert(b["b"].component(0)[0][0] == 5);
+        assert(a["b.1"][0][0] == 1);
+        assertThrown(layout.bind([1.], 1, 1));
+        assertThrown(layout.bind([1., 2], 1, 1, 2));
+    }
+}
+
 /// Inference draws over contiguous D storage with flattened column names.
 struct Draws
 {
@@ -46,7 +102,7 @@ struct Draws
 
     // The public overloads give literals and null the element type of the requested result.
     private this(size_t[3] shape, size_t savedWarmup, return scope immutable(string)[] names,
-                 return scope inout(double)[] values) inout pure @safe
+                 return scope inout(double)[] values, immutable(Labels)* index = null) inout pure @safe
     {
         import core.checkedint : mulu;
         bool overflow;
@@ -56,7 +112,7 @@ struct Draws
             throw new Exception("Draw dimensions do not match the backing storage");
         if (names.length != shape[2]) throw new Exception("Draw column count differs from its names");
         if (savedWarmup > shape[1]) throw new Exception("Saved warmup exceeds rows per chain");
-        labels = Labels.forResult(names);
+        labels = index ? index : Labels.forResult(names);
         storage = values;
         columnNames = names;
         dimensions = shape;

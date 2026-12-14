@@ -35,7 +35,7 @@ These tiny examples illustrate the API. Use substantially longer chains for infe
 | `posterior.interval` | `posteriorQuantile`, `equalTailed`, `shortestInterval` |
 | `posterior.probability` | `probability!predicate`, `probabilityGreater` |
 | `posterior.collection` | `asDraws`, `fromPhases`, phase and variable selection |
-| `posterior.result` | `Draws`, `Variable`, shared storage and component lookup |
+| `posterior.result` | `Draws`, `DrawLayout`, `Variable`, shared storage and component lookup |
 | `posterior.draws` | `drawColumn`, `pooled`, `paired!fun` |
 
 `import posterior;` brings in all seven. See [definitions and numerical limits](docs/analysis.md) before interpreting ESS for short, discrete or antithetic series. Invalid scalar estimates return NaN. The library supplies no model-specific warning thresholds.
