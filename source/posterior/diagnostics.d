@@ -16,13 +16,14 @@ infinite R-hat. Individual constant halves are allowed.
 
 The original estimators follow R posterior 1.5.0. SD ESS uses squared
 deviations following 1.8.1. Direct lag sums take quadratic worst-case time
-per chain. See $(LINK2 https://doi.org/10.1214/20-BA1221, Vehtari et al.).
+per chain. Optional workspace FFT buffers accelerate persistent chains. See $(LINK2 https://doi.org/10.1214/20-BA1221, Vehtari et al.).
 
 License: $(HTTP www.apache.org/licenses/LICENSE-2.0, Apache-2.0)
 Copyright: 2026 Mir Stat Authors.
 +/
 module posterior.diagnostics;
 
+import posterior.internal.spectrum : Spectrum;
 import std.math : abs, isFinite, isNaN, sqrt, log10, frexp;
 import std.algorithm : min, max, sort;
 import std.mathspecial : normalDistributionInverse;
@@ -46,18 +47,23 @@ workspace per concurrent call. The payload is 24 bytes per draw on 64-bit
 targets. No references to the caller's chains are retained. +/
 struct McmcWorkspace
 {
+    package Spectrum spectrum;
     package double[] values;
     package Observation[] ordered;
 
     /++
     Params:
         draws = Capacity in observations across all chains, including odd middle draws.
-    Returns: GC storage for draws observations.
+        fftIterations = Optional maximum iterations per chain for FFT acceleration,
+            at most draws. Zero (default) keeps direct summation.
+    Returns: GC storage for draws observations and optional reusable FFT buffers.
     +/
-    this(size_t draws) @safe pure nothrow
+    this(size_t draws, size_t fftIterations = 0) @safe pure nothrow
     {
         values = new double[draws];
         ordered = new Observation[draws];
+        if (fftIterations && fftIterations <= draws)
+            spectrum = Spectrum(fftIterations);
     }
 }
 
@@ -443,13 +449,13 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
     static if (ranked)
     {
         normalScores(items, values);
-        const bulk = measure!effective(values, half);
+        const bulk = measure!effective(values, half, work.spectrum);
         static if (which == Estimate.bulk)
             return bulk;
         else
         {
             foldedScores(items, values);
-            const folded = measure!false(values, half);
+            const folded = measure!false(values, half, work.spectrum);
             return isNaN(bulk) || isNaN(folded) ? double.nan : max(bulk, folded);
         }
     }
@@ -458,7 +464,7 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
         double result = double.infinity;
         foreach (prob; [0.05, 0.95])
         {
-            const ess = indicatorEss(items, values, half, prob, false);
+            const ess = indicatorEss(items, values, half, prob, false, work.spectrum);
             if (isNaN(ess))
                 return double.nan;
             result = min(ess, result);
@@ -467,7 +473,7 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
     }
     else static if (quant)
     {
-        const ess = indicatorEss(items, values, half, p, mirror);
+        const ess = indicatorEss(items, values, half, p, mirror, work.spectrum);
         static if (which == Estimate.quantile)
             return ess;
         else
@@ -524,7 +530,7 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
                 if (i % n != half)
                     values[next++] = v;
         }
-        const result = measure!effective(values, half);
+        const result = measure!effective(values, half, work.spectrum);
         static if (which == Estimate.mcse)
             return binaryScale(sqrt(ss / (total - 1) / result), exponent);
         else static if (which == Estimate.sdError)
@@ -547,13 +553,13 @@ package int normalize(double[] x, double largest) @safe pure nothrow @nogc
 }
 
 package double indicatorEss(const(Observation)[] items, double[] values, size_t half,
-    double p, bool mirror) @safe pure nothrow @nogc
+    double p, bool mirror, Spectrum fft) @safe pure nothrow @nogc
 {
     const cutoff = quantile7(items, p);
     foreach (item; items)
         if (item.index != size_t.max)
             values[item.index] = (mirror && p > 0.5 ? item.value >= cutoff : item.value <= cutoff) ? 1 : 0;
-    return measure!true(values, half);
+    return measure!true(values, half, fft);
 }
 
 package double quantile7(const(Observation)[] items, double p) @safe pure nothrow @nogc
@@ -682,7 +688,7 @@ private double autocovariance(const(double)[] x, size_t n, size_t lag) @safe pur
     assert(autocovariance(x[], 3, 2) == 0);
 }
 
-package double measure(bool effective)(double[] x, size_t n) @safe pure nothrow @nogc
+package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spectrum.init) @safe pure nothrow @nogc
 {
     const m = x.length / n;
     const origin = x[0];
@@ -719,9 +725,10 @@ package double measure(bool effective)(double[] x, size_t n) @safe pure nothrow 
     {
         // Stream Geyer's initial positive, monotone pairs. The final pair
         // contributes only its even lag, as in posterior's improved estimate.
+        bool transformed;
         double rho(size_t lag)
         {
-            const ac = autocovariance(x, n, lag);
+            const ac = transformed ? fft.lag(lag) : autocovariance(x, n, lag);
             return 1 - (within - ac) / pooled;
         }
         double even = 1, pair = 1 + rho(1);
@@ -748,8 +755,20 @@ package double measure(bool effective)(double[] x, size_t n) @safe pure nothrow 
             previous = min(previous, pair);
             sum += previous;
             t += 2;
+            if (t == 64 && n >= 512 && fft.fits(n))
+            {
+                fft.compute(x, n);
+                transformed = true;
+            }
             even = rho(t);
             pair = even + rho(t + 1);
+            // A sign change alters truncation. Re-evaluate uncertain FFT
+            // pairs with the same arithmetic as the direct path.
+            if (transformed && abs(pair) <= 16 * double.epsilon * x.length)
+            {
+                even = 1 - (within - autocovariance(x, n, t)) / pooled;
+                pair = even + (1 - (within - autocovariance(x, n, t + 1)) / pooled);
+            }
         }
         // With no accepted pairs, posterior's 1:0 includes lag zero.
         const last = pair >= 0 || even > 0 ? even : 0;
@@ -900,6 +919,13 @@ package double measure(bool effective)(double[] x, size_t n) @safe pure nothrow 
         assert(mcseQuantile(x, p, w) == (p == .05 || p == .95 ? 1.5 : 2.5));
     assert(isNaN(essQuantile(x, 0)));
     assert(isNaN(mcseQuantile(x, double.nan)));
+    auto y = new double[][](4, 2048);
+    foreach (c, row; y)
+        foreach (i, ref v; row)
+            v = i + c + 2;
+    auto fast = McmcWorkspace(8192, 2048);
+    assert(abs(essBulk(y, fast) - 6.09200028039402) < 1e-11);
+    assert(abs(essMean(y, fast) - essMean(y)) < 1e-11);
     foreach (factor; [1e200, 1e-200])
     {
         auto scaled = [[1., 2, 4, 5, 3, 7, 6]];
