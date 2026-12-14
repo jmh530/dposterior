@@ -1,5 +1,6 @@
 name "dposterior"
-description "Diagnostics for posterior draws stored in arrays or Mir slices"
+description "Posterior summaries, intervals and MCMC diagnostics"
 license "Apache-2.0"
 targetType "library"
 targetPath "build"
+subPackage "mir"

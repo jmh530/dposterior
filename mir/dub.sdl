@@ -1,0 +1,7 @@
+name "mir"
+description "Borrow posterior parameter matrices from Mir ndslices"
+license "Apache-2.0"
+targetType "library"
+targetPath "../build"
+dependency "dposterior" path=".."
+dependency "mir-algorithm" version="~>3.22.5"

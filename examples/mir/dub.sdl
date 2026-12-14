@@ -1,0 +1,5 @@
+name "example-mir"
+targetPath "../../build"
+dependency "dposterior:mir" path="../.."
+targetType "executable"
+sourceFiles "app.d"
