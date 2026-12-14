@@ -24,6 +24,15 @@ for (z in list(x, fixture(100), outer(1:100,0:3,"+"))) {
   print(ess_mean(z >= quantile(z,.95)), digits=17)
 }
 
+# SD ESS uses the squared transformation, unlike ess_sd in posterior 1.5.0.
+for (n in 3:100) {
+  for (v in list(rep(0:1, each=n), rep(0:1, n))) {
+    z <- matrix(v, ncol=1)
+    y <- (z - mean(z))^2
+    stopifnot(all(y == .25), is.na(ess_mean(y)), is.na(mcse_sd(z)))
+  }
+}
+
 # Boundary for an almost cancelling first pair, used in tests/stress.d
 alternating <- matrix(rep(c(0,1), 1000000), ncol=1)
 print(ess_bulk(alternating), digits=17)

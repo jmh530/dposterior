@@ -375,6 +375,58 @@ double mcseSd(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
     assert(mcseSd(x) >= 0);
 }
 
+@safe pure unittest
+{
+    auto work = McmcWorkspace(200);
+    void check(double[][] x)
+    {
+        assert(isNaN(essSd(x)) && isNaN(mcseSd(x)));
+        assert(isNaN(essSd(x, work)) && isNaN(mcseSd(x, work)));
+    }
+    foreach (n; 3 .. 101)
+    {
+        auto row = new double[2 * n];
+        row[0 .. n] = 0;
+        row[n .. $] = 1;
+        check([row]);
+        foreach (i, ref v; row)
+            v = i % 2;
+        check([row]);
+    }
+    // Both odd middle draws contribute to the pooled mean.
+    check([[0., 1, 0, 1, 0, 0, 0], [1., 0, 1, 1, 0, 1, 1]]);
+    check([[0., 0, 0, 0, .5, 1, 1, 1, 1]]);
+    foreach (factor; [1e-200, 1., 1e200])
+        check([[factor, -factor, -factor, factor, factor, -factor]]);
+
+    // Unequal counts, an off-center middle draw and a one-ulp difference.
+    foreach (row; [[0., 0, 0, 1, 0, 1], [0., 0, 0, 0, 1, 1, 1],
+                   [0., 0, 0, 1, 1, 1 + double.epsilon]])
+    {
+        assert(isFinite(essSd([row], work)));
+        assert(mcseSd([row], work) > 0);
+    }
+}
+
+// A constant squared deviation permits at most two distinct draws. Test
+// multiplicities exactly because rounding the mean can break the symmetry.
+private bool constantSquares(const(double)[] x) @safe pure nothrow @nogc
+{
+    const first = x[0];
+    double other = first;
+    size_t count = 0;
+    foreach (v; x)
+    {
+        if (v == first)
+            ++count;
+        else if (other == first)
+            other = v;
+        else if (v != other)
+            return false;
+    }
+    return count == x.length || count == x.length - count;
+}
+
 private double estimate(Estimate which, Chains, Work)(Chains chains, Work supplied,
     double p = 0, bool mirror = false)
 {
@@ -500,8 +552,11 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
             auto full = work.values[0 .. total];
         else
             auto full = values;
+        static if (squared)
+            if (constantSquares(full))
+                return double.nan;
         const exponent = normalize(full, largest);
-        static if (which == Estimate.mcse || squared)
+        static if (which == Estimate.mcse)
         {
             const origin = full[0];
             double mean = 0, ss = 0;
@@ -511,17 +566,31 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
                 mean += delta / (i + 1);
                 ss += delta * ((v - origin) - mean);
             }
-            static if (squared)
+        }
+        else static if (squared)
+        {
+            const origin = full[0];
+            double sum = 0, correction = 0;
+            foreach (v; full)
             {
-                double variance = 0, scatter = 0;
-                foreach (i, ref v; full)
-                {
-                    v = ((v - origin) - mean) ^^ 2;
-                    const delta = v - variance;
-                    variance += delta / (i + 1);
-                    scatter += delta * (v - variance);
-                }
+                const x = v - origin;
+                const nextSum = sum + x;
+                correction += abs(sum) >= abs(x) ? (sum - nextSum) + x : (x - nextSum) + sum;
+                sum = nextSum;
             }
+            const mean = (sum + correction) / total;
+            // Shift the squared values too, preserving small differences
+            // when the deviations are nearly equal in magnitude.
+            const first = mean ^^ 2;
+            double offset = 0, scatter = 0;
+            foreach (i, ref v; full)
+            {
+                v = ((v - origin) - mean) ^^ 2;
+                const delta = (v - first) - offset;
+                offset += delta / (i + 1);
+                scatter += delta * ((v - first) - offset);
+            }
+            const variance = first + offset;
         }
         if ((which == Estimate.mcse || squared) && n % 2)
         {
@@ -917,6 +986,11 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
     assert(abs(essQuantile(x, .95, w, true) - 375.42606981891) < 1e-10);
     foreach (p; [.05, .25, .5, .95])
         assert(mcseQuantile(x, p, w) == (p == .05 || p == .95 ? 1.5 : 2.5));
+    // The odd-length R fixture centers before discarding middle draws.
+    foreach (c, ref row; x)
+        row ~= (100 * 100 + 17 * 100 + 31 * c + 100 * c) % 101 - 50.0;
+    assert(abs(essSd(x) - 291.0462479003459) < 1e-10);
+    assert(abs(mcseSd(x) - 0.7432653738990196) < 1e-13);
     assert(isNaN(essQuantile(x, 0)));
     assert(isNaN(mcseQuantile(x, double.nan)));
     auto y = new double[][](4, 2048);
@@ -926,12 +1000,18 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
     auto fast = McmcWorkspace(8192, 2048);
     assert(abs(essBulk(y, fast) - 6.09200028039402) < 1e-11);
     assert(abs(essMean(y, fast) - essMean(y)) < 1e-11);
+    assert(abs(essSd(y, fast) - essSd(y)) < 1e-10);
+    assert(abs(mcseSd(y, fast) - mcseSd(y)) < 1e-10);
     foreach (factor; [1e200, 1e-200])
     {
         auto scaled = [[1., 2, 4, 5, 3, 7, 6]];
         auto base = mcseMean(scaled);
+        const sdEss = essSd(scaled);
+        const sdError = mcseSd(scaled);
         scaled[0][] *= factor;
         assert(abs(mcseMean(scaled) / factor - base) < 1e-13);
+        assert(abs(essSd(scaled) - sdEss) < 1e-12);
+        assert(abs(mcseSd(scaled) / factor - sdError) < 1e-13);
     }
 }
 
