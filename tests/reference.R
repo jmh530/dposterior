@@ -16,3 +16,16 @@ check(matrix(rep(1:2, 40), ncol=4))
 check(outer(1:100,0:3,"+"))
 check(cbind(rep(1,101), x[,2:4]))
 check(matrix(rep(1:4, each=20), ncol=4))
+
+for (z in list(x, fixture(100), outer(1:100,0:3,"+"))) {
+  print(c(ess_sd(z), ess_mean((z - mean(z))^2), mcse_sd(z), ess_quantile(z, c(.05,.25,.5,.95)),
+          mcse_quantile(z, c(.05,.25,.5,.95))), digits=17)
+  # posterior 1.8.1 upper indicator
+  print(ess_mean(z >= quantile(z,.95)), digits=17)
+}
+
+# Boundary for an almost cancelling first pair, used in tests/stress.d
+alternating <- matrix(rep(c(0,1), 1000000), ncol=1)
+print(ess_bulk(alternating), digits=17)
+alternating[2] <- 0
+print(ess_bulk(alternating), digits=17)
