@@ -36,9 +36,11 @@ For instrumented core tests use the following process-local flags. Include `-uni
 ```powershell
 $flags = $env:DFLAGS
 $env:DFLAGS = '-unittest -preview=dip1000 -preview=dip1008'
-dub test --compiler="$d" --skip-registry=all
+dub test --d-version=PosteriorDIP1008 --compiler="$d" --skip-registry=all
+dub test :mir --d-version=PosteriorDIP1008 --compiler="$d" --skip-registry=all
 $env:DFLAGS = '-unittest -O2 -enable-inlining -preview=dip1000 -preview=dip1008'
-dub test --compiler="$l" --skip-registry=all
+dub test --d-version=PosteriorDIP1008 --compiler="$l" --skip-registry=all
+dub test :mir --d-version=PosteriorDIP1008 --compiler="$l" --skip-registry=all
 $env:DFLAGS = '-unittest -d-version=PosteriorAudit'
 dub test --compiler="$l" --skip-registry=all
 $env:DFLAGS = $flags
@@ -46,7 +48,7 @@ $env:DFLAGS = $flags
 python tests/normal.py
 ```
 
-The suite exercises `@safe pure nothrow @nogc` consumers with caller storage. DMD also type-checked the Mir tests with both previews. A negative DMD DIP1000 check rejected returning `drawColumn(local[], [2,6,1], 0)` from an `@safe` function with a local `double[12]`. The client test checks allocation-free consumption after client lookup and workspace creation. These are compiler checks, not process heap profiles.
+The `PosteriorDIP1008` test version requires the DIP1008 preview. It compiles `@safe pure @nogc` functions covering named access, component selection, summaries, R-hat and Mir views and tests their failure paths. The suite exercises `@safe pure nothrow @nogc` consumers with caller storage. DMD also type-checked the Mir tests with both previews. A negative DMD DIP1000 check rejected returning `drawColumn(local[], [2,6,1], 0)` from an `@safe` function with a local `double[12]`. The client test checks allocation-free consumption after client lookup and workspace creation. These are compiler checks, not process heap profiles.
 
 ## Ubuntu
 
@@ -80,7 +82,7 @@ Rscript tests/reference.R
 
 ## Real client representations
 
-Use adjacent checkouts of DStan and CmdStanD. The probe imports DStan through its DUB package and exercises the shared Draws implementation. Use the local DStan integration changes on top of 79bbfa1. Export CmdStanD's tag into an unused local build directory so its active branch is irrelevant. The latest remote tag checked was [v0.3.0](https://github.com/jmh530/cmdstand/tree/v0.3.0) at b2a1a2dca36f3dd6dbf306f9429cb86e0645e5ab.
+Use adjacent checkouts of DStan and CmdStanD. The probe imports DStan through its DUB package and exercises the shared Draws implementation. Use the local DStan shared-draw branch based on fe4e766 with the matching dposterior changes for DrawLayout. Export CmdStanD's tag into an unused local build directory so its active branch is irrelevant. The latest remote tag checked was [v0.3.0](https://github.com/jmh530/cmdstand/tree/v0.3.0) at b2a1a2dca36f3dd6dbf306f9429cb86e0645e5ab.
 
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null

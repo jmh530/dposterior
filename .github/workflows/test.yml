@@ -1,0 +1,34 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        dc: [dmd-2.114.0, ldc-1.43.0]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dlang-community/setup-dlang@v2
+        with:
+          compiler: ${{ matrix.dc }}
+      - name: Test the standalone core without registry access
+        run: dub test --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Test the Mir adapter
+        run: dub test :mir "--compiler=${{ env.DC }}"
+      - name: Check borrowed views with DIP1000
+        if: startsWith(matrix.dc, 'dmd-')
+        env:
+          DFLAGS: -unittest -preview=dip1000
+        run: |
+          dub test --skip-registry=all "--compiler=${{ env.DC }}"
+          dub test :mir "--compiler=${{ env.DC }}"
+      - name: Verify checked named access in @nogc code with DIP1008
+        env:
+          DFLAGS: -unittest -preview=dip1000 -preview=dip1008
+        run: |
+          dub test --d-version=PosteriorDIP1008 --skip-registry=all "--compiler=${{ env.DC }}"
+          dub test :mir --d-version=PosteriorDIP1008 "--compiler=${{ env.DC }}"
