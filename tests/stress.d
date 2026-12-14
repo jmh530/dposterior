@@ -1,7 +1,7 @@
 // Opt-in long regressions. Run with DMD -i -Isource -run tests/stress.d.
 module stress;
 
-import posterior.diagnostics;
+import posterior;
 import std.math : abs, log10;
 import std.stdio : writeln;
 

@@ -1,0 +1,5 @@
+name "example-core"
+targetPath "../../build"
+dependency "dposterior" path="../.."
+targetType "executable"
+sourceFiles "app.d"

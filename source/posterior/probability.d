@@ -1,0 +1,59 @@
+/// Empirical posterior probabilities. Each finite observation has equal weight.
+module posterior.probability;
+
+import posterior.draws : paired, pooled;
+import std.math : isFinite;
+
+/++
+Params:
+    predicate = Boolean test on a double, defining inclusivity and ties.
+    C = Indexable scalar series or rectangular chains.
+    draws = Borrowed post-warmup draws.
+Returns: Fraction satisfying predicate as a double, NaN for empty, ragged or
+    nonfinite data. One pass without scratch storage.
++/
+double probability(alias predicate, C)(C draws)
+{
+    auto x = pooled(draws);
+    size_t hits = 0;
+    foreach (i; 0 .. x.length)
+    {
+        const double v = x[i];
+        if (!isFinite(v))
+            return double.nan;
+        hits += predicate(v) ? 1 : 0;
+    }
+    return x.length ? double(hits) / x.length : double.nan;
+}
+
+///
+@safe pure unittest
+{
+    auto x = [-1., 0, 1, 2];
+    assert(probability!(v => v > 0)(x) == 0.5);
+    assert(probability!(v => -1 <= v && v <= 1)(x) == 0.75);
+}
+
+/++
+Params:
+    A = Indexable scalar series or rectangular chains.
+    B = Matching series or chains.
+    a = Borrowed first quantity.
+    b = Borrowed second quantity, paired in the same draw order.
+Returns: Empirical probability of a strictly exceeding b, ties counted as
+    failures. NaN for empty, ragged, nonfinite or mismatched data. No scratch.
++/
+double probabilityGreater(A, B)(A a, B b)
+{
+    return probability!(v => v > 0)(paired!((x, y) =>
+        isFinite(x) && isFinite(y) ? (x > y ? 1.0 : 0.0) : double.nan)(a, b));
+}
+
+///
+@safe pure unittest
+{
+    import std.math : isNaN;
+    assert(probabilityGreater([1, 3], [1, 2]) == .5);
+    assert(isNaN(probabilityGreater([1], [1, 2])));
+    assert(isNaN(probabilityGreater([1.], [double.infinity])));
+}

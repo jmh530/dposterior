@@ -1,0 +1,175 @@
+/++
+Borrowed chain views. Keep backing storage alive and its shape stable. Views
+copy descriptors by value, so prefer slices over static arrays. Index only
+within the advertised lengths. No allocation for slice inputs.
++/
+module posterior.draws;
+
+import posterior.diagnostics : isChains;
+
+package struct Series(T)
+{
+    T data;
+    size_t start, length, step;
+
+    auto ref opIndex(size_t i) const return scope
+    {
+        assert(i < length);
+        return data[start + step * i];
+    }
+}
+
+private struct Column(T)
+{
+    T data;
+    size_t length, rows, width, column, skip;
+    package size_t lengthPerChain;
+
+    auto opIndex(size_t c) const return scope
+    {
+        assert(c < length);
+        return Series!T(data, (c * rows + skip) * width + column, lengthPerChain, width);
+    }
+}
+
+/++
+Params:
+    T = Numeric element type.
+    data = Borrowed contiguous storage in chain, saved row, column order.
+    shape = Exact extents of data in that order.
+    column = Zero-based column index.
+    skip = Leading rows to exclude per chain, zero by default.
+Returns: Read-only chain matrix with iteration stride shape[2]. Invalid
+    shape, index or prefix yields an empty view.
++/
+auto drawColumn(T)(return scope const(T)[] data, size_t[3] shape, size_t column, size_t skip = 0)
+    @safe pure nothrow @nogc
+{
+    alias View = Column!(const(T)[]);
+    const m = shape[0], n = shape[1], w = shape[2];
+    if (!m || column >= w || skip > n || data.length % w ||
+        data.length / w % m || data.length / w / m != n)
+        return View.init;
+    return View(data, m, n, w, column, skip, n - skip);
+}
+
+///
+@safe pure nothrow @nogc unittest
+{
+    double[8] x = [99, 0, 1, 0, 98, 0, 2, 0];
+    const view = drawColumn(x[], [2, 2, 2], 0, 1);
+    assert(view[1][0] == 2);
+    x[6] = 3;
+    assert(view[1][0] == 3);
+    assert(!drawColumn(x[], [size_t.max, 2, 2], 0).length);
+}
+
+package size_t drawCount(C)(C x)
+{
+    static if (isChains!C)
+    {
+        if (!x.length)
+            return 0;
+        const n = x[0].length;
+        if (!n || n > size_t.max / x.length)
+            return 0;
+        foreach (i; 1 .. x.length)
+            if (x[i].length != n)
+                return 0;
+        return n * x.length;
+    }
+    else
+        return x.length;
+}
+
+private struct Flat(C)
+{
+    C chains;
+    size_t length;
+
+    double opIndex(size_t i)
+    {
+        assert(i < length);
+        const n = chains[0].length;
+        return chains[i / n][i % n];
+    }
+}
+
+/++
+Params:
+    C = Indexable matrix or scalar series.
+    x = Borrowed draws, with equal lengths for multiple chains.
+Returns: Lazy chain-major sequence, empty for ragged chains. A scalar
+    sequence passes through unchanged. Pool only for order-free statistics.
++/
+auto pooled(C)(return scope C x)
+{
+    static if (isChains!C)
+        return Flat!C(x, drawCount(x));
+    else
+        return x;
+}
+
+///
+@safe pure unittest
+{
+    immutable x = [[1, 2], [3, 4]];
+    assert(pooled(x)[2] == 3);
+}
+
+private struct PairSeries(alias fun, A, B)
+{
+    A a;
+    B b;
+    size_t length;
+
+    double opIndex(size_t i)
+    {
+        assert(i < length);
+        return fun(double(a[i]), double(b[i]));
+    }
+}
+
+private struct PairMatrix(alias fun, A, B)
+{
+    A a;
+    B b;
+    size_t length;
+
+    auto opIndex(size_t c) return scope
+    {
+        assert(c < length);
+        return PairSeries!(fun, typeof(a[c]), typeof(b[c]))(a[c], b[c], a[c].length);
+    }
+}
+
+/++
+Params:
+    fun = Deterministic binary operation on two doubles, such as (x,y) => x-y.
+    A = Indexable matrix or scalar series.
+    B = Same logical shape as A, possibly different storage.
+    a = First borrowed quantity.
+    b = Second borrowed quantity in identical chain and iteration order.
+Returns: Lazy double view with matching dimensions, empty on mismatched or
+    ragged shapes. The operation determines how nonfinite operands propagate.
++/
+auto paired(alias fun, A, B)(return scope A a, return scope B b)
+    if (isChains!A == isChains!B)
+{
+    const count = drawCount(a);
+    const n = count && a.length == b.length && count == drawCount(b) ? a.length : 0;
+    static if (isChains!A)
+        return PairMatrix!(fun, A, B)(a, b, n);
+    else
+        return PairSeries!(fun, A, B)(a, b, n);
+}
+
+///
+@safe pure unittest
+{
+    auto a = [[1, 4], [3, 5]];
+    auto b = [[0, 1], [5, 4]];
+    auto d = paired!((x, y) => x - y)(a, b);
+    assert(d[1][0] == -2 && d[0][1] == 3);
+    assert(!paired!((x, y) => x / y)(a, b[0 .. 1]).length);
+}
