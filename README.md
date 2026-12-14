@@ -1,77 +1,125 @@
 # dposterior
 
-Compute diagnostics for posterior draws in D. The library works with Mir slices and indexable collections of chains. It has no Stan or R runtime dependency.
+Analyze posterior draws in D with Phobos alone. Start with native arrays, independent chain buffers, Phobos `evenChunks` or a borrowed strided column. Use a named collection to keep track of saved warmup, or pass post-warmup matrices directly. The core needs no Mir, Stan, R or Python.
 
-## Local use
+## Run locally
 
-Add a path dependency to your application's `dub.sdl`, adjusting the relative path as needed.
+From this checkout run `dub run --root=examples/core`. In another project add a path dependency in `dub.sdl`, adjusting the path to this checkout.
 
 ```sdl
 dependency "dposterior" path="../dposterior"
 ```
 
-Pass one scalar parameter at a time, with chains on the first axis and post-warmup iterations on the second. The input stays in iteration order.
-
 ```d
-import posterior.diagnostics;
+import posterior;
 import std.stdio : writeln;
 
 void main()
 {
-    const(double)[][] draws = [
-        [1., 3, 2, 6, 4, 5],
-        [2., 4, 1, 5, 3, 7]
-    ];
-    auto work = McmcWorkspace(draws.length * draws[0].length);
-    writeln(rhat(draws, work));
-    writeln(essBulk(draws, work));
-    writeln(essTail(draws, work));
-    writeln(mcseMean(draws, work));
+    auto x = [[1., 3, 2, 6, 4, 5], [2., 4, 1, 5, 3, 7]];
+    auto work = McmcWorkspace(12);
+    writeln(summarizeDraws(x, work));
+    writeln(equalTailed(x, .90));
+    writeln(probability!(v => v > 3)(x));
 }
 ```
 
-The example uses short chains to illustrate the calls. Use substantially longer chains for inference.
+These tiny examples illustrate the API. Use substantially longer chains for inference. Diagnostics require a rectangular matrix indexed by **chain, then post-warmup iteration**. Intervals and probabilities also accept a single series.
 
-| Function | Quantity |
+## Choose an operation
+
+| Import | Operations |
 | --- | --- |
-| `splitRhat` | Classical split R-hat |
-| `rhat` | Maximum of rank-normalized split and folded rank-normalized split R-hat |
-| `essBulk` | Effective sample size of rank-normalized draws |
-| `essTail` | Smaller ESS of the 5% and 95% quantile indicators |
-| `essMean` | Effective sample size for the arithmetic mean |
-| `mcseMean` | Monte Carlo standard error of the mean using `essMean` |
-| `eBfmi` | Energy Bayesian fraction of missing information for a single energy series |
+| `posterior.diagnostics` | `splitRhat`, `rhat`, `essBulk`, `essTail`, `essMean`, `essSd`, `essQuantile`, `mcseMean`, `mcseSd`, `mcseQuantile`, per-chain `eBfmi` |
+| `posterior.summary` | `summarizeDraws`, `summarizeParameters`, `Statistic` flags and `Summary` |
+| `posterior.interval` | `posteriorQuantile`, `equalTailed`, `shortestInterval` |
+| `posterior.probability` | `probability!predicate`, `probabilityGreater` |
+| `posterior.collection` | `asDraws`, `fromPhases`, phase and variable selection |
+| `posterior.result` | `Draws`, `Variable`, shared storage and component lookup |
+| `posterior.draws` | `drawColumn`, `pooled`, `paired!fun` |
 
-R-hat needs at least four draws per chain. ESS and MCSE need six. The chains must have equal lengths. Splitting drops the middle draw of an odd-length chain, while the folding median, tail thresholds and pooled standard deviation use all draws. Empty, ragged, too short or nonfinite inputs yield NaN. A constant required transformation also gives NaN. Distinct constant halves can produce infinite R-hat.
-
-Omitting the workspace allocates temporary buffers. A reusable `McmcWorkspace` needs capacity for the total number of draws of one parameter across all chains. On 64-bit systems its payload is 24 bytes per draw. Insufficient capacity gives NaN. Copies share their buffers, so use one workspace per concurrent call. E-BFMI takes one series of at least two energies and needs no workspace.
+`import posterior;` brings in all seven. See [definitions and numerical limits](docs/analysis.md) before interpreting ESS for short, discrete or antithetic series. Invalid scalar estimates return NaN. The library supplies no model-specific warning thresholds.
 
 ## Borrowing draws
 
-For a DStan draw buffer, exclude warmup and select the column. The resulting view keeps the physical strides.
+A collection tracks scalar names and the number of saved warmup rows per chain. Sampling is the default. You can inspect warmup or include it explicitly without changing the original selection.
 
 ```d
+import dstan;
+import posterior;
+
+auto fit = model.sample(options);
+auto draws = fit.sampling;               // fit["theta"] also selects sampling rows
+auto theta = draws["theta"];              // sampling only
+auto warm = draws.warmup["theta"];        // saved warmup only
+auto trace = draws.all["theta"];          // warmup then sampling, per chain
+auto selected = draws.select("theta", "sigma");
+auto results = summarizeDraws(selected);  // results[i] corresponds to selected.names[i]
+```
+
+The local DStan checkout re-exports `posterior.result.Draws`. Place the two checkouts side by side. DStan currently uses a path dependency pending a dposterior release. The core of dposterior still depends only on Phobos. With earlier DStan releases use `asDraws(fit.values, fit.shape, fit.names, fit.savedWarmup)`. With standalone data use `asDraws(values, [chains, savedRows, columns], names, savedWarmup)`.
+
+`Draws` builds one name index. Copies, phase changes and Mir conversions share it. A selection allocates its own index. `summarizeDraws(fit)` returns one summary per flattened column in `fit.names` order, including diagnostics. Use `fit.select("beta", "sigma")` to expand a vector followed by a scalar. A group requires contiguous one-based dotted coordinates in first-index-fastest order. For example, `fit["beta"].component(0)` and `fit["beta.1"]` identify the same scalar. Pass a scalar to `rhat` or `summarizeDraws`. A structured variable has zero scalar chains until a component is selected. Missing or misordered groups remain available by exact column name.
+
+Set `options.saveWarmup = true` before sampling to retain warmup. No saved warmup means zero-length warmup rows. For inference use sampling draws. Use `.all` to inspect a complete saved trace.
+
+[CmdStanD v0.3.0](https://github.com/jmh530/cmdstand/tree/v0.3.0) stores phases separately. For a single sampling matrix, pass `fit.column("theta").byChain` directly. To retain both phases, give `fromPhases` one matrix per selected variable in matching order.
+
+```d
+import cmdstan : column, DrawPhase;
+import posterior;
+
+auto draws = fromPhases(
+    [fit.column("theta").byChain],
+    [fit.column("theta", DrawPhase.warmup).byChain],
+    ["theta"]);
+auto result = summarizeDraws(draws["theta"]);
+```
+
+### Optional Mir adapter
+
+If you already have a two-dimensional Mir slice, pass it directly. To use named collections with a three-dimensional ndslice, select the following dependency, which also brings in the core. Run `dub run --root=examples/mir` to try it.
+
+```sdl
+dependency "dposterior:mir" path="../dposterior"
+```
+
+```d
+import posterior;
+import posterior.mir;
 import mir.ndslice : sliced;
-import posterior.diagnostics : rhat;
+import std.stdio : writeln;
 
-auto draws = fit.values.sliced(fit.shape);
-auto theta = draws[0 .. $, fit.savedWarmup .. $, fit.columnIndex("theta")];
-auto estimate = rhat(theta);
+void main()
+{
+    auto saved = [99., 1, 3, 2, 6, 4, 5, 99, 2, 4, 1, 5, 3, 7];
+    auto draws = asDraws(saved.sliced(2, 7, 1), ["theta"], 1);
+    auto theta = draws["theta"];
+    writeln(draws.warmup["theta"][0, 0]);
+    writeln(summarizeDraws(theta));
+}
 ```
 
-CmdStanD v0.3.0 stores each scalar column contiguously across chains. Use its core `byChain` view directly, or select a rank-checked variable with the optional `cmdstand:mir` adapter. Qualify the diagnostic name because CmdStanD also provides its own R-hat and bulk ESS.
+With CmdStanD's own `cmdstand:mir` adapter use `fit.variable!0("theta").asSlice` after importing `cmdstan : variable` and `cmdstan.mir : asSlice`. If combining both adapters, import `cmdstan.mir : cmdSlice = asSlice` to keep the names distinct.
+
+For a shared DStan result, choose the rank when requesting a structured slice. The rank counts only component axes. A mismatch throws. All views borrow the original values and preserve their qualifiers. Keep storage alive and stable.
 
 ```d
-import cmdstan : column, variable;
-import cmdstan.mir : asSlice;
-import diag = posterior.diagnostics;
+import posterior.mir;
 
-auto traces = fit.column("theta").byChain;
-auto matrix = fit.variable!0("theta").asSlice;
-auto fromTraces = diag.rhat(traces);
-auto fromMatrix = diag.rhat(matrix);
+auto theta = fit["theta"].asSlice;       // chain, iteration
+auto beta = fit["beta"].asSlice!1;       // chain, iteration, element
+auto sigma = fit["Sigma"].asSlice!2;     // chain, iteration, row, column
+auto draws = fit.asMir;
+auto alpha = draws["alpha"];             // native scalar matrix
+auto trace = fit.select("theta").all.asMir["theta"];
 ```
 
-## Validation
+## More
 
-Run `dub test` for the D examples and regression tests. To regenerate the reference values, run `Rscript tests/reference.R` with R posterior 1.5.0. The [layout study](benchmarks/README.md) includes reproduction commands, timing data and numerical limitations. Direct autocovariance sums can take quadratic time for slowly mixing chains.
+- [Choosing statistics, preserving pairing and reusing memory](docs/analysis.md)
+- [Reference generation, compiler matrix and client probes](docs/validation.md)
+- [Performance measurements and reproduction](benchmarks/README.md)
+- [Local progress and outstanding release tasks](PROGRESS.md)
+
+Run `dub test` for the core and `dub test :mir` for the adapter. Generate module documentation with `dub build --build=docs` and `dub build :mir --build=docs`. The client probes and benchmarks are separate opt-in programs. This is a local release candidate under [Apache-2.0](LICENSE).

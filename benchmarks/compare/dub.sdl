@@ -1,0 +1,7 @@
+name "compare"
+targetType "executable"
+sourceFiles "app.d" "../source/persistence.d" "../../build/client/source/cmdstan/convergence.d"
+importPaths "../../build/client/source"
+versions "WithClient"
+dependency "dposterior" path="../.."
+targetPath "../../build"

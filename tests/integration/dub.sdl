@@ -1,0 +1,8 @@
+name "probe"
+targetType "executable"
+sourceFiles "../clients.d"
+dependency "dstan" path="../../../dstan"
+dependency "cmdstand:mir" path="../../build/client"
+dependency "dposterior:mir" path="../.."
+workingDirectory "../.."
+targetPath "../../build"

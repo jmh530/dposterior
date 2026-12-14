@@ -1,0 +1,104 @@
+# Reproducing the local checks
+
+The review used base 4b75367 plus this working tree, DUB 1.42.0, DMD 2.114.0 and LDC 1.43.0 (LLVM 22.1.8). Windows x86-64 and Ubuntu x86-64 under WSL used the same compiler releases. Check the absolute paths and version banners on another machine. Run from the checkout root.
+
+## Windows
+
+These commands use an empty project-local DUB home for the core. Run them in a fresh PowerShell session. Restore the previous process environment before using your prepared optional cache.
+
+```powershell
+$d = 'C:/D/dmd2/windows/bin64/dmd.exe'
+$l = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'
+& $d --version
+& $l --version
+$prior = $env:DUB_HOME
+$env:DUB_HOME = "$PWD/build/isolated"
+foreach ($cc in $d,$l) {
+    dub test --compiler="$cc" --skip-registry=all
+    dub run --root=examples/core --compiler="$cc" --skip-registry=all
+}
+(dub describe --root=examples/core --compiler="$d" --skip-registry=all | ConvertFrom-Json).packages.name
+dub build --build=release --compiler="$l" --skip-registry=all
+dub build --build=docs --compiler="$d" --skip-registry=all
+$env:DUB_HOME = $prior
+foreach ($cc in $d,$l) {
+    dub test :mir --compiler="$cc" --skip-registry=all
+    dub run --root=examples/mir --compiler="$cc" --skip-registry=all
+}
+dub build :mir --build=release --compiler="$l" --skip-registry=all
+dub build :mir --build=docs --compiler="$d" --skip-registry=all
+```
+
+Both tests and consumers passed with both compilers, as did LDC release builds and DMD documentation generation. DUB listed only example-core and dposterior for the isolated consumer. The optional graph added dposterior:mir, mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1. Silly appears through an alternative mir-algorithm configuration and was absent from the selected build steps. The optional cache here was a project-local copy of the released packages. No sibling overrides. LDC reports an LLVM_version deprecation in released mir-core. In this Windows environment a direct LDC link crashed even on an empty main. DUB's separate compile and link steps worked throughout.
+
+For instrumented core tests use the following process-local flags. Include `-unittest` because DFLAGS overrides DUB's test build settings.
+
+```powershell
+$flags = $env:DFLAGS
+$env:DFLAGS = '-unittest -preview=dip1000 -preview=dip1008'
+dub test --compiler="$d" --skip-registry=all
+$env:DFLAGS = '-unittest -O2 -enable-inlining -preview=dip1000 -preview=dip1008'
+dub test --compiler="$l" --skip-registry=all
+$env:DFLAGS = '-unittest -d-version=PosteriorAudit'
+dub test --compiler="$l" --skip-registry=all
+$env:DFLAGS = $flags
+& $d -i -Isource -of=build/stress.exe -run tests/stress.d
+python tests/normal.py
+```
+
+The suite exercises `@safe pure nothrow @nogc` consumers with caller storage. DMD also type-checked the Mir tests with both previews. A negative DMD DIP1000 check rejected returning `drawColumn(local[], [2,6,1], 0)` from an `@safe` function with a local `double[12]`. The client test checks allocation-free consumption after client lookup and workspace creation. These are compiler checks, not process heap profiles.
+
+## Ubuntu
+
+The following direct builds keep Linux artifacts separate. Point the package paths at the prepared source directories. Both compilers passed nine core modules and ten with the adapter. No Windows versus Linux timing comparison was made.
+
+```bash
+set -e
+mkdir -p build/linux
+d=/home/jhall/dlang/dmd-2.114.0/linux/bin64/dmd
+l=/home/jhall/dlang/ldc2-1.43.0-linux-x86_64/bin/ldc2
+for cc in "$d" "$l"; do
+    "$cc" --version | head -2
+    "$cc" -unittest -main -Isource -of=build/linux/core source/posterior/*.d source/posterior/internal/*.d
+    build/linux/core
+    "$cc" -unittest -main -Isource -Imir/source \
+        -Ibuild/cache/packages/mir-core/1.7.4/mir-core/source \
+        -Ibuild/cache/packages/mir-algorithm/3.22.5/mir-algorithm/source \
+        -of=build/linux/optional source/posterior/*.d source/posterior/internal/*.d mir/source/posterior/mir.d
+    build/linux/optional
+done
+Rscript tests/reference.R
+```
+
+## Numerical evidence
+
+- R 4.3.3 with posterior 1.5.0 regenerated the nine original matrices. Inputs use modular arithmetic, explicit shifts, scale changes, ramps, ties and constants. The matrix in R is transposed relative to the D indexing convention. On both Windows compilers the worst absolute difference divided by max(1, absolute reference) was 1.7512880154100908e−15 across 49 finite values. The other five agreed on NaN or positive infinity. The regression bound of 2e−12 allows accumulated rounding across hundreds of terms and R's FFT. No general error bound near a truncation change is implied.
+- Current [CRAN source](https://github.com/cran/posterior/blob/1.8.1/R/convergence.R) was inspected at 1.8.1. The installed R package remained 1.5.0. The script explicitly transforms data for the new conventions. On the four 100-row modular chains, upper indicator ESS changes from 365.592442742874 to 375.426069818910. Absolute versus squared deviation ESS changes from 307.745826347627 to 290.740007449909. SD MCSE is 0.745160622649. Quantile MCSE at .05, .25, .5 and .95 is 1.5, 2.5, 2.5 and 1.5. Checks use exact expected order-statistic gaps and scaled tolerances of order 1e−12 or tighter for smooth estimates.
+- The two-million-draw binary stress case gives bulk ESS 1,000,000. Flipping just the second observation reaches 12,602,059.991327962, the cap. R warns as expected. First-pair cancellation previously changed this decision. The guarded evaluation uses the sum of squared adjacent sums including zero endpoints. The guard scales with the number of terms and double epsilon. It triggers recomputation, never clipping a correlation to zero.
+- The standalone Python oracle uses 760 decimal digits, Gauss–Legendre π and Newton refinement against an integrated exponential series. Extra digits absorb cancellation down to the smallest positive binary64 probability. Tests compare central, extreme and reflected rank inputs within a few binary64 rounding units. The optional score benchmark checks all 4,000 ranks against Mir.
+- Independent checks include E-BFMI 5/(14/3) for energies 1, 2, 4, explicit lag products, order statistics, interval ties, paired counts, chain permutations, affine rescaling and monotone rank transformations. The [performance study](../benchmarks/README.md) compares direct, accelerated and client ESS.
+
+## Real client representations
+
+Use adjacent checkouts of DStan and CmdStanD. The probe imports DStan through its DUB package and exercises the shared Draws implementation. Use the local DStan integration changes on top of 79bbfa1. Export CmdStanD's tag into an unused local build directory so its active branch is irrelevant. The latest remote tag checked was [v0.3.0](https://github.com/jmh530/cmdstand/tree/v0.3.0) at b2a1a2dca36f3dd6dbf306f9429cb86e0645e5ab.
+
+```powershell
+New-Item -ItemType Directory -Force build | Out-Null
+git -C ../cmdstand archive -o "$PWD/build/client.zip" v0.3.0
+Expand-Archive build/client.zip build/client
+foreach ($cc in $d,$l) {
+    dub run --root=tests/integration --compiler="$cc" --skip-registry=all
+}
+```
+
+Both Windows compilers passed. The probe writes two deterministic sample CSVs under build, parses them with CmdStanD, and constructs DStan Draws over independent row-major data. It compares addresses, saved warmup, every coordinate in combined views, named selections, the complete default summary, and CmdStanD's own R-hat and bulk ESS. This exercises the actual client APIs without executing a model. These packages are absent from ordinary library and test graphs.
+
+## Shared result integration
+
+DMD 2.114.0 and LDC 1.43.0 passed the core and Mir suites on Windows and Ubuntu under WSL. Both also passed DStan unit tests on each platform, the optional DStan Mir example tests on Windows and the full DStan integration suite on Ubuntu with TinyStan 0.3.3. The structured model checks vector and matrix dimensions, arrays of vectors, saved warmup and an aliased component after model closure. The Mir tests check the same rectangular layout with synthetic data, including empty sampling rows, rank errors and storage qualifiers.
+
+A Windows LDC release probe rotated 16 scalar names through a four-chain result with 17 saved warmup rows and 64 sampling rows. Each timed iteration selected a variable and read the first sampling value. With 4,096 columns, the medians over nine rounds of 262,144 lookups were 38 ns for a cached `fit.asMir` collection, 40 ns for `fit[name]` and 40 ns for `fit[name].asSlice`. All three recorded zero additional thread GC bytes in the timed loops. This excludes result construction, selection metadata and statistical calculations. The small timing differences are specific to this run.
+
+## Licensing
+
+The existing Apache-2.0 notice and Mir Stat Authors attribution remain. The core calls Phobos under its distributed licenses. Released mir-algorithm and mir-core declare Apache-2.0. Preserve mir-algorithm's Ryu notice if redistributing it. The optional resolver also sees ISC-licensed silly. Benchmark-only mir-stat is Apache-2.0, mir-linux-kernel is BSL-1.0 and mir-random declares BSL-1.0 with Apache-2.0 for PCG. CmdStanD is BSD-3-Clause. Client and R implementations were read for definitions and comparison. The shared Draws implementation in `source/posterior/result.d` derives from DStan and retains its BSD-3-Clause notice. No R source or coefficient tables are vendored. The license file includes the Apache terms alongside the original notice. Before distribution check notices for whatever binaries or dependencies are actually shipped.

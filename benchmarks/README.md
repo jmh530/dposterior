@@ -1,6 +1,6 @@
 # Draw layouts and MCMC diagnostics
 
-This opt-in DUB project leaves the default benchmark set unchanged. Run from the repository root in PowerShell with the dependencies cached.
+This opt-in DUB project keeps mir-stat out of both runtime packages. Run from the repository root in PowerShell with the dependencies cached.
 
 ```powershell
 $ldc = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'
@@ -39,6 +39,52 @@ void main()
     assert(eBfmi(x[0]) == eBfmi(columns[0]));
 }
 ```
+
+## Local release candidate measurements
+
+Base 4b75367 with the uncommitted release candidate, Windows 11 x86-64 build 26300, Core Ultra 7 258V, DUB 1.42.0, LDC 1.43.0 release defaults, LLVM 22.1.8, no extra flags. The benchmark modules have SHA-256 prefixes e3ae8a36b7b5 (layouts) and 2e7fc1ef3027 (persistence) with Windows line endings. Released mir-stat 0.3.1, mir-algorithm 3.22.5 and mir-core 1.7.4. Available physical memory exceeded 21 GiB before timing. Payload estimates below exclude process overhead. Peak working set was not measured.
+
+```powershell
+./build/draw-layouts.exe scores
+./build/draw-layouts.exe persistence > build/persistence.csv
+./build/draw-layouts.exe diagnostics > build/diagnostics.csv
+# After exporting the client tag as in docs/validation.md
+dub build --root=benchmarks/compare --build=release --skip-registry=all --compiler="$ldc"
+./build/compare.exe > build/comparison.csv
+```
+
+### Persistence and lag strategy
+
+The standalone driver and optional comparison use the same bulk ESS workload. The comparison adds [CmdStanD v0.3.0](https://github.com/jmh530/cmdstand/blob/v0.3.0/source/cmdstan/convergence.d). Each fixture initializes a 32-bit LCG to 5489, advances by 1664525 times state plus 1013904223 modulo 2³², and divides by 2³¹ then subtracts one. Each chain starts at zero and adds the innovation to the previous value times −.8, 0, .9 or .9999. There is no burn-in. This deliberately includes transient drift. One and four chains, 128 to 16,384 draws each. Every mode warms up against the direct value before five rotating rounds. Repetitions are max(1, floor(8192 / total draws)). Timings include ranking, split handling and any FFTs. They exclude initialization, fixture generation and reporting. The checksum uses every repetition.
+
+Four-chain bulk ESS, median milliseconds with minimum–maximum in parentheses.
+
+| Draws per chain | Coefficient | Direct | Hybrid | CmdStanD |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | .9999 | .022 (.019–.028) | .022 (.019–.029) | .019 (.018–.030) |
+| 1,024 | .9999 | .621 (.604–.729) | .354 (.333–.451) | .322 (.315–.331) |
+| 4,096 | .9999 | 10.61 (8.07–11.02) | 2.17 (1.63–2.30) | 1.93 (1.39–2.02) |
+| 16,384 | .9999 | 132.72 (131.41–136.65) | 7.47 (7.36–7.66) | 7.11 (6.66–10.50) |
+| 16,384 | 0 | 4.73 (4.69–6.10) | 4.71 (4.65–4.76) | 4.74 (4.71–4.76) |
+
+Direct sums are cheap when the positive sequence ends early. With `McmcWorkspace(total, iterations)` we adopted the client's starting heuristic of switching at lag 64 for halves of at least 512. The table supports this conservative policy on persistent data without establishing an optimal threshold. An unconditional transform pays for unused lags on independent traces. Direct-only remains available with the ordinary one-argument workspace and allocating functions. All comparisons passed relative checks of 2e−11 for the double FFT and 1e−6 for CmdStanD. The first budget allows rounding over tens of thousands of terms. The client uses Phobos FFT with single-precision roots, so its check allows several float rounding units. These checks cannot bound discontinuities near truncation.
+
+Phobos Fft's safety and allocation contracts prevent calling it directly from the existing pure, safe, allocation-free kernel. The private radix-two transform precomputes double roots, pads each centered half to at least twice its length, accumulates power across halves and transforms once more. This computes linear autocovariances with one reusable buffer set. The mathematical basis is the autocorrelation theorem. Near-zero FFT pairs are checked directly. For 4 × 16,384, the workspace adds 524,288 bytes of FFT scratch to 1,572,864 bytes for ranks and values. Construction and trigonometric setup are outside these repeated-call timings.
+
+### Sharing ranks and choosing a layout
+
+The diagnostics mode uses the coordinate hash and rotating method below, validates before timing and checks results after each batch. Combined requests modern R-hat, bulk ESS and tail ESS in one summary. Individual calls compute the same three separately. Each result contributes to the checksum. All modes reuse work except allocating, which includes GC allocation on a strided Mir view. The native column uses the Phobos-only drawColumn. Four chains of 1,000 with 17 warmup rows, median ms for 100 selected parameters.
+
+| Width | Native combined | Native individual | Mir strided combined | Packed | Separate | Allocating |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | 33.39 (32.35–37.46) | 71.65 (67.97–76.32) | 33.22 (32.91–35.96) | 33.50 | 33.59 | 35.10 |
+| 10,000 | 37.07 (36.25–39.65) | 75.30 (74.77–80.56) | 36.57 (35.64–42.10) | 33.75 | 35.75 | 39.86 |
+
+One native parameter at width 10,000 took .193 ms for bulk ESS and .321 ms combined versus .641 ms for three separate calls. The native and Mir strided ranges overlap. Shared sorting and scores explain a much larger difference than the adapter choice. The score-only benchmark evaluated 4,000 reflected Blom ranks 50 times per round. Median times were .0468 ms (.0461–.0483) for Phobos and .0310 ms (.0303–.0332) for Mir. Both agreed within eight double epsilons scaled by max(1, magnitude). That small kernel saving alone does not justify a second estimator implementation.
+
+## Historical layout study
+
+The following measurements predate this release candidate. The old direct-only and raw-variance limitations refer to that revision. See [current definitions](../docs/analysis.md) for the new behavior.
 
 ## Method
 

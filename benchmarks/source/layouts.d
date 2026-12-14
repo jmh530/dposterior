@@ -75,7 +75,16 @@ void study(size_t n, size_t width, size_t prefix, bool checkOnly = false, bool d
 
     if (diagnostics)
     {
-        import posterior.diagnostics;
+        import posterior;
+        double combined(T, W = typeof(null))(T x, W w = W.init)
+        {
+            auto s = summarizeDraws!(Statistic.convergence | Statistic.bulk | Statistic.tail)(x, w);
+            return s.rhat + s.bulk + s.tail;
+        }
+        double individual(T, W = typeof(null))(T x, W w = W.init)
+        {
+            return rhat(x, w) + essBulk(x, w) + essTail(x, w);
+        }
         auto work = McmcWorkspace(count);
         auto matrix = data.sliced(4, n + prefix, width);
         auto transposed = packed.sliced(width, 4, n);
@@ -86,11 +95,22 @@ void study(size_t n, size_t width, size_t prefix, bool checkOnly = false, bool d
 
         foreach (selected; [size_t(1), min(width, 100)])
         {
-            static foreach (fn; AliasSeq!(splitRhat, rhat, essBulk, essTail, essMean, mcseMean))
+            static foreach (fn; AliasSeq!(splitRhat, rhat, essBulk, essTail, essMean, mcseMean, combined, individual))
             {{
                 foreach (k; 0 .. selected)
                     reference[k][0] = fn(columns[k * width / selected], work);
-                enum modes = ["separate", "strided", "packed", "allocating"];
+                enum modes = ["separate", "strided", "packed", "allocating", "native"];
+                foreach (k; 0 .. selected)
+                {
+                    const j = k * width / selected;
+                    auto native = drawColumn(data, [size_t(4), n + prefix, width], j, prefix);
+                    enforce(fn(native, work) == reference[k][0]);
+                    enforce(fn(matrix[0 .. $, prefix .. $, j], work) == reference[k][0]);
+                    enforce(fn(transposed[j], work) == reference[k][0]);
+                    enforce(fn(native) == reference[k][0]);
+                    static if (__traits(identifier, fn) == "combined")
+                        enforce(individual(native, work) == reference[k][0]);
+                }
                 foreach (round; 0 .. 6)
                     foreach (pos; 0 .. modes.length)
                     {
@@ -105,7 +125,8 @@ void study(size_t n, size_t width, size_t prefix, bool checkOnly = false, bool d
                                 results[k][0] = mode == 0 ? fn(columns[j], work)
                                     : mode == 1 ? fn(view, work)
                                     : mode == 2 ? fn(transposed[j], work)
-                                    : fn(view);
+                                    : mode == 3 ? fn(view)
+                                    : fn(drawColumn(data, [size_t(4), n + prefix, width], j, prefix), work);
                             }
                         const ticks = MonoTime.currTime.ticks - start.ticks;
                         double checksum = 0;
@@ -313,6 +334,11 @@ void study(size_t n, size_t width, size_t prefix, bool checkOnly = false, bool d
 
 void main(string[] args)
 {
+    if (args.length == 2 && args[1] == "persistence")
+    {
+        import persistence : runPersistence;
+        return runPersistence();
+    }
     writeln("n,width,selected,job,layout,round,reps,ms,checksum");
     if (args.length == 2 && args[1] == "diagnostics")
     {
@@ -325,7 +351,42 @@ void main(string[] args)
         study(1000, 10000, 17, false, false, true);
         return;
     }
-    enforce(args.length == 1, "Expected diagnostics, reuse or no argument");
+    if (args.length == 2 && args[1] == "scores")
+    {
+        import std.mathspecial : normalDistributionInverse;
+        import mir.stat.distribution.normal : normalInvCDF;
+        enum n = 4000;
+        auto values = new double[n];
+        foreach (round; 0 .. 6)
+            foreach (mode; 0 .. 2)
+            {
+                const mir = (round + mode) % 2;
+                double sum = 0;
+                const start = MonoTime.currTime;
+                foreach (rep; 0 .. 50)
+                {
+                    foreach (i, ref v; values)
+                    {
+                        const p = (min(i, n - 1 - i) + .625L) / (n + .25L);
+                        const z = mir ? normalInvCDF(double(p)) : double(normalDistributionInverse(p));
+                        v = i < n/2 ? z : -z;
+                    }
+                    sum += values[rep];
+                }
+                const ms = (MonoTime.currTime - start).total!"nsecs" / 50e6;
+                foreach (i, v; values)
+                {
+                    import std.conv : text;
+                    const z = normalDistributionInverse((min(i, n-1-i) + .625L) / (n + .25L))
+                        * (i < n/2 ? 1 : -1);
+                    enforce(abs(v - z) <= 8 * double.epsilon * max(1.0L, abs(z)), text(mir, " ", i, " ", v, " ", z, " ", v-z));
+                }
+                if (round)
+                    writeln("4000,1,1,scores,", mir ? "mir" : "phobos", ",", round, ",50,", ms, ",", sum);
+            }
+        return;
+    }
+    enforce(args.length == 1, "Expected diagnostics, persistence, scores, reuse or no argument");
     study(9, 10, 0, true);
     study(11, 10, 3, true);
     foreach (w; [10, 100, 1000, 10000])

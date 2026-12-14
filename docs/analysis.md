@@ -1,0 +1,96 @@
+# Working with draws
+
+## Storage and identities
+
+The contract is structural. A scalar matrix has `x.length` chains and each `x[c]` has the same positive length and supports `[i]`. Access must be repeatable. Iterators with only forward access need materialization. A single chain can be wrapped in an array. Use slices for large buffers because D passes static arrays by value. A scalar matrix carries values, while a collection keeps metadata and exposes a matrix per variable. Compare R posterior's [draws_array](https://mc-stan.org/posterior/reference/draws_array.html) and [rvar](https://mc-stan.org/posterior/articles/rvar.html). The D interface preserves native indexing on each selected scalar. Use explicit component names such as `beta.1` for structured variables. The caller retains the mapping to model-specific dimensions, original chain IDs and unsaved or thinned iterations.
+
+### Selecting phases and variables
+
+```d
+auto draws = asDraws(data, [2, 7, 2], ["a", "b"], 1);
+auto selected = draws.select("b", "a");
+auto contrast = paired!((b, a) => b - a)(selected[0], selected[1]);
+auto allB = selected.all["b"];
+auto means = summarizeDraws!(Statistic.moments)(selected);
+```
+
+| View | Rows per chain in the example | Saved row for index zero |
+| --- | ---: | ---: |
+| `draws` or `draws.sampling` | 6 | 1 |
+| `draws.warmup` | 1 | 0 |
+| `draws.all` | 7 | 0 |
+
+`chainCount` and chain order stay fixed. `iterationCount`, `drawCount` and `savedRow(i)` describe the selected phase. `savedWarmup` always describes the backing data. It counts retained rows, even if more warmup iterations were run. Zero means no warmup data are available. Either phase may be empty, in which case each chain still exists and estimates for it are undefined. Switching phases preserves the variable selection and leaves earlier views unchanged. Phase selection is part of the type so each representation can expose its native matrix. Branch before calling the estimator if the phase depends on a runtime option.
+
+Names are optional. For named data, construction copies the name descriptors and builds a lookup table. Names must be nonempty and unique. `select` allocates new metadata in requested order. Unknown names, duplicate selections and inconsistent shapes throw exceptions. Unnamed collections use zero-based indexing. `length` equals `variableCount`. The position of each output of `summarizeDraws(collection)` corresponds to that position in the collection. For repeated calls use `summarizeParameters(collection, work, output)` with capacity for `collection.drawCount` observations per scalar. Phase changes and numeric indexing require no new buffers.
+
+For `fromPhases(samples, warmup, names)` each argument before names is an array of scalar matrices in the same variable and chain order. Keep both arrays of matrix descriptors and their backing data stable for the view lifetime. Single phases return the original matrix type. The combined phase uses lazy row indexing with a boundary at `savedWarmup` within **each** chain. It reads as doubles. There is no contiguous slice spanning two independent buffers. In contrast, a Mir cube produces a native Mir slice in every phase, with its original strides and mutability.
+
+### Working directly with storage
+
+For contiguous storage use `pooledValues.evenChunks(chainCount)` with an exactly divisible length. For a row-oriented fit use `drawColumn(data, [chains, rows, width], j, skip)`. It reads `data[(c*rows + skip + i)*width + j]` through a read-only view. Adjacent rows are width elements apart. Excluding a prefix leaves gaps between chains. A Mir slice can instead express arbitrary physical strides or permutations. Preserve the logical axis order when transposing. No view extends the lifetime of stack or foreign memory. Reallocation, reshaping, freeing or concurrently writing the backing store can invalidate the view or its values.
+
+For a collection, select names externally and keep the same order for results. For instance, with two rows of warmup excluded and indices supplied by a name lookup, use the following pattern.
+
+```d
+import std.algorithm : map;
+auto matrices = indices.map!(j => drawColumn(data, shape, j, 2));
+auto work = McmcWorkspace(shape[0] * (shape[1] - 2));
+auto results = new Summary[indices.length];
+auto ok = summarizeParameters(matrices, work, results);
+assert(ok);
+```
+
+An array of independent matrices or a packed Mir cube indexed by parameter works too. For native arrays, select chains with `chains[first .. last]` and iteration windows with `chains.map!(row => row[start .. end])`. Apply identical selections to all quantities before pairing. Do not thin or shuffle a series to improve a diagnostic.
+
+```d
+auto delta = paired!((x, y) => x - y)(a, b);
+auto ratio = paired!((x, y) => x / y)(a, b);
+auto contrast = paired!((x, y) => 2*x - 3*y)(a, b);
+auto above = probabilityGreater(a, b);
+auto rope = probability!(v => -0.1 <= v && v <= 0.1)(delta);
+auto bound = posteriorQuantile(delta, .95);
+```
+
+Each operation uses the same chain and iteration on both sides. Shape checks cannot detect a permutation or unrelated fits. Ties count against strict superiority. Choose boundary inclusion explicitly in a predicate. Results give equal weight to each draw. A nonfinite transformed value, such as a division by zero, invalidates reductions. `pooled(x)` flattens in chain-major order for order-free operations. Never compute adjacent differences across its chain joins.
+
+## Summaries and intervals
+
+The default `Summary` includes mean, sample SD, median, modern R-hat, bulk and tail ESS, and mean MCSE. Choose flags at compile time to omit work. The median, requested quantiles, ranks and tail thresholds share one sorted array. R-hat and bulk ESS share normal scores. Folded ranks come from comparing sorted extremes around the central order statistics, preserving ties even for an unrepresentable median. Mean MCSE makes its own pass. Moments alone use compensated addition and shifted online variance with binary rescaling.
+
+```d
+double[3] q;
+auto s = summarizeDraws!(Statistic.moments | Statistic.bulk)(
+    x, work, [.05, .50, .95], q[]);
+```
+
+Type 7 quantiles interpolate at zero-based position `(N-1)*p` on sorted draws. The endpoints give the sample extrema. Equal-tailed intervals use probabilities `(1-mass)/2` and `(1+mass)/2`, with zero mass yielding the median. Interpolated endpoints need not be observed or deliver exact empirical coverage. For a one-sided upper bound use the quantile at the desired mass, for a lower bound use its complement.
+
+The shortest interval scans consecutive windows of `ceil(N*mass)` observations for positive mass through one, breaking width ties toward the lower interval. A point mass may give width zero. A contiguous interval can span a low-density gap between modes. Estimating a potentially disjoint highest-density region would require density or discrete-probability assumptions beyond this operation.
+
+## Diagnostics
+
+The definitions follow [Vehtari et al.](https://doi.org/10.1214/20-BA1221), the [Stan analysis manual](https://mc-stan.org/docs/reference-manual/analysis.html) and the [posterior 1.5.0 implementation](https://github.com/stan-dev/posterior/blob/v1.5.0/R/convergence.R), with the version choices below.
+
+- Validate all draws including an odd middle value. Split each chain into two halves of length h, dropping the middle for split statistics. S counts retained observations, N counts all. R-hat needs h ≥ 2, ESS and MCSE need h ≥ 3. One original chain is allowed. Multiple independent chains give more information about mixing.
+- Let W be mean sample variance within halves and V = W(h−1)/h + sample variance of half means. Classical split R-hat is √(V/W). Distinct constant halves give infinity, a globally constant input gives NaN. One constant half is allowed. Degeneracy is tested on the actual transformed data without R's absolute epsilon cutoff.
+- Modern R-hat takes the maximum across normal scores of the values and of distances from the full pooled median. Both components must be defined. Each transform ranks only the retained observations with average ties. Blom scores use the inverse standard normal at (rank−3/8)/(S+1/4). Reflecting counts before division avoids rounding an upper probability to one. The core calls Phobos `normalDistributionInverse`. In released mir-stat 0.3.1 the corresponding import forwards to mir-algorithm's piecewise rational inverse. Neither requires a public distribution API here.
+- For ESS, lag zero correlation is one. For positive lags use 1 − (W − A[k])/V where A is the sum of within-half centered lag products divided by S, without wraparound. Accumulate positive adjacent even/odd pairs, limiting each by its predecessor. Advance while the current pair is positive and its even index plus five is below h. Use −1 plus twice the accumulated pairs plus the terminal even correlation, dropping a negative terminal contribution from a negative pair. If no pair advances, retain posterior's integrated time of two, including for very short chains. ESS is S divided by this time, capped at S log10(S). Antithetic draws can exceed S. Divide by S for a relative value on the split sample.
+- Bulk ESS uses rank scores. Mean ESS uses raw values. Mean MCSE divides the full sample SD by √ESS(mean). SD ESS uses squared deviations from the full mean as in [posterior 1.8.1](https://github.com/cran/posterior/blob/1.8.1/R/convergence.R). Version 1.5.0 used absolute deviations for its SD ESS but squares for its SD MCSE. With Y the squared deviations, [SD MCSE](https://mc-stan.org/posterior/reference/mcse_sd.html) is half the square root of population variance(Y) divided by mean(Y) and ESS(Y), a first-order approximation. A constant Y makes that ESS undefined.
+- Quantile ESS uses a binary indicator at the full pooled type 7 cutoff before splitting. For compatibility the default counts values at or below it. Tail ESS takes the smaller of the 5% and 95% results and requires both. For [current upper-tail semantics](https://mc-stan.org/posterior/reference/ess_quantile.html) use `essQuantile(x, .95, work, true)` or the same final argument on `mcseQuantile`. This selects ≥ for p above .5. Ties can materially change the answer. We require interior probabilities for inference even though descriptive quantiles allow the endpoints.
+- [Quantile MCSE](https://mc-stan.org/posterior/reference/mcse_quantile.html) takes the .1586553 and .8413447 quantiles of Beta(1 + p ESS, 1 + (1−p) ESS) via Phobos. Multiply by N, round the lower position down and the upper up, clamp to one-based sample ranks, and return half the order-statistic gap. This can be zero for discrete draws. Rounding close to an integer can change the selected rank.
+- [E-BFMI](https://arxiv.org/abs/1604.00695) takes one post-warmup energy series of length at least two. It divides the sum of squared successive changes by the sum of squared deviations from the mean. There is no chain split, concatenation or automatic energy-column selection.
+
+## Memory and limits
+
+| Path | Additional numerical payload on 64-bit |
+| --- | --- |
+| Moments alone, probabilities, E-BFMI | Constant |
+| Standalone interval or quantile | 8N bytes, or supply a disjoint double slice |
+| Raw diagnostics without workspace | 8N bytes |
+| Rank and indicator diagnostics, default summary or `McmcWorkspace(N)` | 24N bytes |
+| Optional `McmcWorkspace(N, iterations)` | Add 32P bytes for P the next power of two at least iterations |
+
+FFT storage comprises P complex values, P real powers and P/2 complex roots. It is initialized once at construction. Too little FFT space falls back to direct sums. Insufficient ordinary workspace yields NaN for affected calls. Copies share buffers and retain no fit. Use one workspace per concurrent evaluation. Output and scratch must be disjoint from each other and the inputs. The estimates exclude GC overhead, stack and any allocations by user accessors, closures or predicates.
+
+Calculations target double. Floats promote, large integers may lose distinctions beyond 53 bits, and extra precision from real is not promised. Convert other numeric types explicitly if needed. Rescaling protects common extreme magnitudes, including underflow of squares. Widely differing scales in the same trace can still lose small contributions. Unrepresentable results can overflow, and rounding near zero lag pairs may alter ESS truncation. No finite-sample guarantee follows from a small MCSE or R-hat near one.

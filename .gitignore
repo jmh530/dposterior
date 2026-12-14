@@ -7,3 +7,5 @@ dub.selections.json
 *.lib
 *.a
 *.o
+/docs/*.html
+/mir/docs/*.html
