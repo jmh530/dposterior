@@ -4,6 +4,19 @@
 
 The contract is structural. A scalar matrix has `x.length` chains and each `x[c]` has the same positive length and supports `[i]`. Access must be repeatable. Iterators with only forward access need materialization. A single chain can be wrapped in an array. Use slices for large buffers because D passes static arrays by value. A scalar matrix carries values, while a collection keeps metadata and exposes a matrix per variable. Compare R posterior's [draws_array](https://mc-stan.org/posterior/reference/draws_array.html) and [rvar](https://mc-stan.org/posterior/articles/rvar.html). The D interface preserves native indexing on each selected scalar. Use explicit component names such as `beta.1` for structured variables. The caller retains the mapping to model-specific dimensions, original chain IDs and unsaved or thinned iterations.
 
+### Named access and @nogc
+
+Successful scalar lookup and analysis with a preallocated workspace require no new GC storage. The compiler also considers the failure path. An unknown name, a rank mismatch or an invalid component throws an exception. Build the application and its dependencies with `-preview=dip1008` to allow checked access inside an `@nogc` function on DMD 2.114.0 and LDC 1.43.0. The library leaves this choice to the application because the preview affects exception lifetimes. Copy the message if needed and keep the caught exception within the handler.
+
+```d
+double convergence(const Draws fit, McmcWorkspace work) @safe pure @nogc
+{
+    return rhat(fit["theta"], work);
+}
+```
+
+Without DIP1008, call the same estimators directly from ordinary code. For a strict `@nogc` kernel under default compiler settings, resolve the name first and pass a matrix such as `drawColumn(fit.values, fit.shape, fit.columnIndex("theta"), fit.savedWarmup)` or `fit["theta"].asSlice` into the kernel. Constructing the result, building a selection, allocating a workspace and requesting an array of summaries may still allocate.
+
 ### Selecting phases and variables
 
 ```d

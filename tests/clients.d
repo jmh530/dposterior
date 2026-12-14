@@ -80,7 +80,8 @@ void main()
     check(slices["theta"]);
     check(traces);
     check(matrix);
-    check(native);
+    assert(summarizeDraws(native, w) == reference);
+    check(drawColumn(ds.values, ds.shape, ds.columnIndex("theta"), ds.savedWarmup));
     check(ds["theta"].asSlice);
     assert(summarizeDraws(ds)[1] == reference);
     check(view);

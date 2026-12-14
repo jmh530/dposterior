@@ -116,10 +116,12 @@ package struct Labels
         }
     }
 
-    size_t index(scope string name) const scope @safe pure
+    // Infer @nogc when the caller enables DIP1008. Keep the throw direct
+    // so the compiler can use its non-GC exception path.
+    auto index(scope string name) const scope @safe pure
     {
         auto j = name in lookup;
-        enforce(j !is null, "Unknown posterior variable");
+        if (j is null) throw new Exception("Unknown posterior variable");
         return *j;
     }
 }
@@ -181,21 +183,21 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
     }
 
     /// Returns: Borrowed sampling view, preserving the variable selection.
-    @property auto sampling() return scope
+    @property auto sampling(this R)() return scope
     {
-        return DrawCollection!(Storage, SamplePhase.sampling)(storage, labels);
+        return DrawCollection!(typeof(storage), SamplePhase.sampling)(storage, labels);
     }
 
     /// Returns: Borrowed saved warmup view, possibly empty.
-    @property auto warmup() return scope
+    @property auto warmup(this R)() return scope
     {
-        return DrawCollection!(Storage, SamplePhase.warmup)(storage, labels);
+        return DrawCollection!(typeof(storage), SamplePhase.warmup)(storage, labels);
     }
 
     /// Returns: Every saved row, warmup first within each chain.
-    @property auto all() return scope
+    @property auto all(this R)() return scope
     {
-        return DrawCollection!(Storage, SamplePhase.all)(storage, labels);
+        return DrawCollection!(typeof(storage), SamplePhase.all)(storage, labels);
     }
 
     /++
@@ -203,7 +205,7 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
         j = Zero-based index below variableCount in the current selection.
     Returns: Borrowed chain-by-iteration matrix for this phase, without allocation.
     +/
-    auto opIndex(size_t j) return scope
+    auto opIndex(this R)(size_t j) return scope
     {
         assert(j < length);
         return storage.matrix!phase(labels && labels.columns.length ? labels.columns[j] : j);
@@ -215,9 +217,9 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
     Returns: Borrowed variable or matrix in the active phase.
     Throws: Exception for absent names or unnamed storage.
     +/
-    auto opIndex(scope string name) return scope
+    auto opIndex(this R)(scope string name) return scope
     {
-        enforce(labels !is null, "Empty collection");
+        if (labels is null) throw new Exception("Empty collection");
         static if (__traits(hasMember, Storage, "variable"))
             if (auto group = name in labels.groups)
                 return storage.variable!phase(group.first, group.shape);
@@ -231,10 +233,10 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
         selection metadata. Phase changes retain this order.
     Throws: Exception for empty, duplicate or unknown names.
     +/
-    auto select(scope const(string)[] requested...) return scope
+    auto select(this R)(scope const(string)[] requested...) return scope
     {
         enforce(requested.length, "Expected at least one variable");
-        enforce(labels !is null, "Empty collection");
+        if (labels is null) throw new Exception("Empty collection");
         string[] expanded;
         Group[string] groups;
         foreach (name; requested)
@@ -258,7 +260,7 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
             const j = labels.index(name);
             subset.columns[i] = labels.columns.length ? labels.columns[j] : j;
         }
-        return DrawCollection(storage, subset);
+        return DrawCollection!(typeof(storage), phase)(storage, subset);
     }
 }
 
@@ -375,14 +377,14 @@ private struct Phases(M)
     M[] sample, warm;
     size_t chains, rows, width, prefix;
 
-    auto matrix(SamplePhase phase)(size_t j) return scope
+    auto matrix(SamplePhase phase, this R)(size_t j) return scope
     {
         static if (phase == SamplePhase.sampling)
             return sample[j];
         else static if (phase == SamplePhase.warmup)
             return warm[j];
         else
-            return Joined!M(warm[j], sample[j], chains);
+            return Joined!(typeof(sample[j]))(warm[j], sample[j], chains);
     }
 }
 
@@ -434,4 +436,15 @@ auto fromPhases(M)(return scope M[] sampling, return scope M[] warmup,
     assertThrown(fromPhases(sample, [[[1.], [2., 3]]]));
     assertThrown(fromPhases(sample, empty[0 .. 0]));
     assertThrown(fromPhases([[[1.], [2., 3]]], empty));
+}
+
+@safe pure unittest
+{
+    import posterior.summary : summarizeDraws;
+    const rows = asDraws([99., 1, 2], [1, 3, 1], ["x"], 1);
+    assert(rows.select("x").all["x"][0][0] == 99);
+    assert(summarizeDraws(rows)[0].mean == 1.5);
+    const separate = fromPhases([[[1., 2]]], [[[99.]]], ["x"]);
+    assert(separate.warmup[0][0][0] == 99);
+    assert(separate.all["x"][0][2] == 2);
 }

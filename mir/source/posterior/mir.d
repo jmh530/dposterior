@@ -3,21 +3,23 @@ module posterior.mir;
 
 import posterior.collection : SamplePhase, collection, DrawCollection;
 import posterior.result : Draws, ResultStorage, Variable;
+import std.traits : isInstanceOf, Unqual;
 
 /++
 Params:
     rank = Number of component axes, zero for a scalar by default.
-    T = Qualified storage element type.
+    V = Variable with mutable or read-only storage.
     v = Borrowed variable. Keep its storage live and stable while using the slice.
 Returns: A native Universal Mir slice in chain, iteration, then component
     order, sharing storage and element qualifiers. Empty phases have zero iterations.
 Throws: Exception if rank differs from the number of component axes.
 +/
-auto asSlice(size_t rank = 0, T)(return scope Variable!T v) @safe pure
+auto asSlice(size_t rank = 0, V)(return scope V v) @safe pure
+    if (isInstanceOf!(Variable, Unqual!V))
 {
+    alias T = typeof(v.data[0]);
     import mir.ndslice.slice : Slice, Universal;
-    import std.exception : enforce;
-    enforce(v.shape.length == rank, "Requested rank differs from variable rank");
+    if (v.shape.length != rank) throw new Exception("Requested rank differs from variable rank");
     size_t[rank + 2] lengths;
     ptrdiff_t[rank + 2] strides;
     lengths[0] = v.chains;
@@ -97,14 +99,16 @@ auto asMir(R)(return scope R fit)
 
 /++
 Params:
-    T = Qualified storage element type.
-    phase = Selected saved rows.
+    V = DrawCollection over contiguous Draws storage, in any phase.
     view = Borrowed Draws view. Keep backing storage alive.
 Returns: A scalar Mir collection sharing the selection, phase and index.
 +/
-auto asMir(T, SamplePhase phase)(return scope DrawCollection!(ResultStorage!T, phase) view)
+auto asMir(V)(return scope V view)
+    if (isInstanceOf!(DrawCollection, Unqual!V) &&
+        isInstanceOf!(ResultStorage, Unqual!(typeof(view.storage))))
 {
-    alias S = ResultStorage!(T, asSlice);
+    enum phase = V.selectedPhase;
+    alias S = ResultStorage!(typeof(view.storage.data[0]), asSlice);
     auto s = view.storage;
     return DrawCollection!(S, phase)(S(s.data, s.chains, s.rows, s.width, s.prefix), view.labels);
 }
@@ -114,7 +118,7 @@ private struct CubeStorage(Cube)
     Cube data;
     size_t chains, rows, width, prefix;
 
-    auto matrix(SamplePhase phase)(size_t j) return scope
+    auto matrix(SamplePhase phase, this R)(size_t j) return scope
     {
         const start = phase == SamplePhase.sampling ? prefix : 0;
         const end = phase == SamplePhase.warmup ? prefix : rows;
@@ -203,4 +207,49 @@ auto asDraws(Cube)(return scope Cube data, scope const(string)[] names = null,
     assert(onlyWarmup["b"].shape == [2, 0]);
     assert(onlyWarmup.all["b"][0, 0] == 12);
     assert(summarizeDraws(x.select("b"))[0].mean == 7.5);
+}
+
+@safe pure unittest
+{
+    auto fit = Draws([1., 2, 3, 4], ["x.1", "x.2"], [1, 2, 2]);
+    const selected = fit.select("x");
+    const x = fit["x"];
+    auto vector = x.asSlice!1;
+    auto scalar = selected.asMir["x.2"];
+    auto first = x.component(0).asSlice;
+    static assert(is(typeof(vector[0, 0, 0]) == const(double)));
+    static assert(is(typeof(scalar[0, 0]) == const(double)));
+    static assert(is(typeof(first[0, 0]) == const(double)));
+    assert(&scalar[0, 1] == &vector[0, 1, 1]);
+    assert(&first[0, 1] == &fit.values[2]);
+    const m = fit.asMir;
+    assert(m["x.1"][0, 0] == 1);
+    static assert(!__traits(compiles, m["x.1"][0, 0] = 9));
+    import mir.ndslice : sliced;
+    const standalone = asDraws(fit.values.sliced(fit.shape), fit.names);
+    assert(standalone.all["x.2"][0, 0] == 2);
+    static assert(!__traits(compiles, standalone[0][0, 0] = 9));
+    immutable frozen = immutable Draws([1., 2], ["b.1", "b.2"], [1, 1, 2]);
+    auto b = frozen["b"].component(1).asSlice;
+    static assert(is(typeof(b[0, 0]) == immutable(double)));
+    assert(b[0, 0] == 2);
+}
+
+version (PosteriorDIP1008)
+@safe pure unittest
+{
+    import std.exception : assertThrown;
+
+    static double read(const Draws fit, string name) @safe pure @nogc
+    {
+        const vector = fit["b"].asSlice!1;
+        const theta = fit[name].asSlice;
+        assert(theta[0, 0] == fit.asMir[name][0, 0]);
+        return theta[0, 0] + vector[0, 0, 1];
+    }
+
+    auto fit = Draws([1., 2, 3], ["theta", "b.1", "b.2"], [1, 1, 3]);
+    assert(read(fit, "theta") == 4);
+    assertThrown(read(fit, "b"));
+    assertThrown(read(fit, "missing"));
 }

@@ -34,7 +34,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 module posterior.result;
 
 import posterior.collection;
-import std.exception : enforce;
 
 /// Inference draws over contiguous D storage with flattened column names.
 struct Draws
@@ -251,7 +250,7 @@ struct Draws
     */
     size_t columnIndex(scope string name) const scope @safe pure
     {
-        enforce(labels !is null, "Empty result");
+        if (labels is null) throw new Exception("Empty result");
         return labels.index(name);
     }
     ///
@@ -428,16 +427,16 @@ package struct ResultStorage(T, alias project = identity)
     T[] data;
     size_t chains, rows, width, prefix;
 
-    auto variable(SamplePhase phase)(size_t j, return scope immutable(size_t)[] shape) return scope
+    auto variable(SamplePhase phase, this R)(size_t j, return scope immutable(size_t)[] shape) return scope
     {
         const start = phase == SamplePhase.sampling ? prefix : 0;
         const end = phase == SamplePhase.warmup ? prefix : rows;
-        return project(Variable!T(data, chains, rows, width, start, end - start, j, shape));
+        return project(Variable!(typeof(data[0]))(data, chains, rows, width, start, end - start, j, shape));
     }
 
-    auto matrix(SamplePhase phase)(size_t j) return scope
+    auto matrix(SamplePhase phase, this R)(size_t j) return scope
     {
-        return variable!phase(j, null);
+        return this.variable!phase(j, null);
     }
 }
 
@@ -458,10 +457,10 @@ struct Variable(T)
         return extents;
     }
 
-    /// Returns: Chain count for scalar analysis, zero for a structured variable.
+    /// Returns: Number of chains, independent of component rank.
     @property size_t length() const scope @safe pure nothrow @nogc
     {
-        return extents.length ? 0 : chains;
+        return chains;
     }
 
     /++
@@ -470,30 +469,32 @@ struct Variable(T)
     Returns: A scalar view sharing the phase and backing values.
     Throws: Exception for a rank mismatch or out-of-bounds coordinate.
     +/
-    auto component(scope size_t[] indices...) return scope
+    auto component(this R)(scope size_t[] indices...) return scope
     {
-        enforce(indices.length == shape.length, "Wrong variable rank");
-        auto scalar = this;
+        if (indices.length != shape.length) throw new Exception("Wrong variable rank");
+        size_t offset = column;
         size_t stride = 1;
         foreach (i, index; indices)
         {
-            enforce(index < shape[i], "Component index out of range");
-            scalar.column += stride * index;
+            if (index >= shape[i]) throw new Exception("Component index out of range");
+            offset += stride * index;
             stride *= shape[i];
         }
-        scalar.extents = null;
-        return scalar;
+        return Variable!(typeof(data[0]))(data, chains, rows, width, start, iterations, offset, null);
     }
 
     /++
     Params:
         chain = Zero-based chain below length. Select a scalar component first.
     Returns: A read-only strided series of iterations for that chain.
+    Throws: Exception when a structured variable is used as a scalar.
     +/
     auto opIndex(size_t chain) const return scope
     {
         import posterior.draws : Series;
-        assert(chain < length);
+        if (extents.length)
+            throw new Exception("Use component(...) or select(...) for a structured variable");
+        assert(chain < chains);
         return Series!(typeof(data))(data, (chain * rows + start) * width + column, iterations, width);
     }
 }
@@ -536,4 +537,47 @@ struct Variable(T)
     Draws empty;
     assert(empty.sampling.names.length == 0);
     assertThrown(empty["x"]);
+}
+
+@safe pure unittest
+{
+    import std.exception : assertThrown;
+    import posterior.summary : summarizeDraws;
+    import posterior.diagnostics : rhat;
+    auto fit = Draws([1., 2, 3, 4], ["x.1", "x.2"], [1, 2, 2]);
+    const selected = fit.select("x");
+    const x = selected["x"];
+    assert(x.length == 1);
+    assertThrown(summarizeDraws(x));
+    assertThrown(rhat(x));
+    assert(x.component(1)[0][1] == 4);
+    assert(summarizeDraws(selected)[1].mean == 3);
+    assert(selected.all.select("x.1")[0][0][1] == 3);
+    assert(selected.warmup[1][0].length == 0);
+}
+
+version (PosteriorDIP1008)
+@safe pure unittest
+{
+    import posterior.diagnostics : McmcWorkspace, rhat;
+    import posterior.summary : summarizeDraws;
+    import std.exception : assertThrown;
+
+    static double analyze(const Draws fit, McmcWorkspace work, string name) @safe pure @nogc
+    {
+        const theta = fit[name];
+        const b = fit["b"].component(0);
+        assert(theta[0][0] == b[0][0]);
+        auto summary = summarizeDraws(theta, work);
+        assert(summary.rhat == rhat(fit[name], work));
+        return summary.mean;
+    }
+
+    auto fit = Draws([99., 99, 1, 1, 2, 2, 3, 3, 4, 4,
+                      99., 99, 2, 2, 3, 3, 1, 1, 4, 4],
+                     ["theta", "b.1"], [2, 5, 2], 1);
+    auto work = McmcWorkspace(8);
+    assert(analyze(fit, work, "theta") == 2.5);
+    assertThrown(analyze(fit, work, "missing"));
+    assertThrown(analyze(fit, work, "b"));
 }
