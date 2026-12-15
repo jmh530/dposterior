@@ -173,7 +173,7 @@ auto trace = fit.select("theta").all.asMir["theta"];
 - [Performance measurements and reproduction](benchmarks/README.md)
 - [Changelog](CHANGELOG.md)
 
-Run `dub test` for the core and `dub test :mir` for the adapter. Generate module documentation with `dub build --build=docs` and `dub build :mir --build=docs`. The client probes and benchmarks are separate opt-in programs.
+Run `dub test` for the core and `dub test :mir` for the adapter. Generate module documentation with `dub build --build=docs` and `dub build :mir --build=docs`. Open `docs/package.html` for the core API and `docs/mir.html` for the optional adapter. The client probes and benchmarks are separate opt-in programs.
 
 ## License
 

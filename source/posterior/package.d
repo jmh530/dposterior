@@ -1,4 +1,27 @@
-/// Posterior analysis with Phobos. Import posterior.mir separately for ndslice adapters.
+/++
+Analyze posterior draws in D with Phobos.
+
+Import `posterior` for the core API. A scalar matrix is indexed by
+chain, then iteration. Use sampling draws for inference. Named collections
+exclude saved warmup by default.
+
+$(UL
+    $(LI $(LINK2 collection.html, Named collections and saved phases)
+        built with `asDraws` or `fromPhases`.)
+    $(LI $(LINK2 result.html, Inference results) with structured variables
+        and reusable column layouts.)
+    $(LI $(LINK2 draws.html, Borrowed views) for columns, pooled draws and
+        paired transformations.)
+    $(LI $(LINK2 summary.html, Summaries) for one quantity or a selection.)
+    $(LI $(LINK2 diagnostics.html, Diagnostics) including R-hat, effective
+        sample size, Monte Carlo standard error and E-BFMI.)
+    $(LI $(LINK2 interval.html, Quantiles and intervals) and
+        $(LINK2 probability.html, posterior probabilities).)
+)
+
+For Mir ndslice views, add the `dposterior:mir` dependency and import
+`posterior.mir` separately. Its documentation builds as `mir.html`.
++/
 module posterior;
 public import posterior.diagnostics;
 public import posterior.draws;
@@ -7,6 +30,19 @@ public import posterior.collection;
 public import posterior.probability;
 public import posterior.interval;
 public import posterior.summary;
+
+///
+@safe pure unittest
+{
+    import posterior;
+    auto saved = [99., 1, 3, 2, 6, 4, 5, 99, 2, 4, 1, 5, 3, 7];
+    auto draws = asDraws(saved, [2, 7, 1], ["theta"], 1);
+    assert(draws.warmup["theta"][0][0] == 99);
+    auto theta = draws["theta"];
+    auto work = McmcWorkspace(draws.drawCount);
+    assert(summarizeDraws(theta, work).median == 3.5);
+    assert(probability!(v => v > 3)(theta) == 0.5);
+}
 
 @safe pure nothrow @nogc unittest
 {
