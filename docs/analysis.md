@@ -68,6 +68,10 @@ auto ok = summarizeParameters(matrices, work, results);
 assert(ok);
 ```
 
+`summarizeParameters` leaves the whole output untouched on failure. If it returns `false`, check the output length against the number of parameters first. If they match, increase the workspace to the largest matrix's total draw count across chains. Named collections expose this as `drawCount`. Independent matrices must support repeatable indexing because the function checks their dimensions before computing any summaries. Moments alone need no scratch storage.
+
+A successful call can still produce NaN. For example, constant draws have a mean but undefined R-hat. An invalid matrix produces an all-NaN summary for that parameter. The single-matrix `summarizeDraws` overload also returns an all-NaN summary for insufficient scratch.
+
 An array of independent matrices or a packed Mir cube indexed by parameter works too. For native arrays, select chains with `chains[first .. last]` and iteration windows with `chains.map!(row => row[start .. end])`. Apply identical selections to all quantities before pairing. Do not thin or shuffle a series to improve a diagnostic.
 
 ```d

@@ -245,17 +245,36 @@ Summary[] summarizeDraws(uint stats = Statistic.all, C)(C draws)
 Params:
     stats = Statistic flags, all by default.
     Parameters = Indexable collection of scalar chain matrices.
-    parameters = Borrowed parameters in requested order.
-    work = Shared sequential workspace sized for the largest matrix.
+    parameters = Borrowed parameters in requested order. Indexing must be repeatable.
+    work = Shared sequential workspace sized for the largest matrix across
+        all chains. Moments alone require no workspace.
     output = Disjoint caller buffer, one Summary per parameter.
-Returns: False for length mismatch without writing, otherwise true.
-    Individual invalid inputs produce NaN summaries. No scratch allocation.
+Returns: False without writing if the output length differs from the
+    parameter count or the required workspace is too small, in that order.
+    Otherwise returns true. Invalid matrices produce NaN summaries and
+    undefined statistics remain NaN. No scratch allocation.
 +/
 bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters parameters,
     McmcWorkspace work, Summary[] output)
 {
     if (output.length != parameters.length)
         return false;
+    // Check the entire batch before writing, even when the largest matrix
+    // comes last. Named collections share one shape across all columns.
+    static if (stats & ~Statistic.moments)
+    {
+        static if (isCollection!Parameters)
+        {
+            if (parameters.drawCount > work.values.length)
+                return false;
+        }
+        else
+        {
+            foreach (i; 0 .. output.length)
+                if (drawCount(parameters[i]) > work.values.length)
+                    return false;
+        }
+    }
     foreach (i, ref s; output)
         s = summarizeDraws!stats(parameters[i], work);
     return true;
@@ -268,6 +287,45 @@ bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters para
     Summary[2] results;
     assert(summarizeParameters([x, x], McmcWorkspace(7), results[]));
     assert(results[0].mean == 4 && results[1].bulk == essBulk(x));
+}
+
+@safe pure unittest
+{
+    import posterior.collection : asDraws;
+    auto small = [[1., 2, 3]];
+    auto large = [[1., 1, 1], [1., 1, 1]];
+    auto parameters = [small, large];
+    auto work = McmcWorkspace(5);
+    Summary[2] output;
+    output[0].mean = 99;
+    output[1].mean = 98;
+    assert(!summarizeParameters(parameters, McmcWorkspace(6), output[0 .. 1]));
+    assert(output[0].mean == 99);
+    assert(!summarizeParameters(parameters, work, output[]));
+    assert(output[0].mean == 99 && output[1].mean == 98);
+    assert(summarizeParameters!(Statistic.moments)(parameters, McmcWorkspace.init, output[]));
+    assert(output[0].mean == 2 && output[1].mean == 1);
+    assert(summarizeParameters(parameters, McmcWorkspace(6), output[]));
+    assert(isNaN(output[1].rhat) && output[1].mean == 1);
+    auto ragged = [[1., 2, 3], [4.]];
+    assert(summarizeParameters([small, ragged], work, output[]));
+    assert(output[0].mean == 2 && isNaN(output[1].mean));
+
+    auto draws = asDraws([99., 1, 2, 3, 99, 4, 5, 6], [2, 4, 1], ["x"], 1);
+    assert(summarizeParameters(draws.warmup, work, output[0 .. 1]));
+    assert(!summarizeParameters(draws, work, output[0 .. 1]));
+    assert(output[0].mean == 99);
+    assert(summarizeParameters(draws, McmcWorkspace(6), output[0 .. 1]));
+    assert(output[0].mean == 3.5);
+}
+
+@safe pure nothrow @nogc unittest
+{
+    double[6][1][1] parameters = [[[1, 2, 3, 4, 5, 6]]];
+    Summary[1] output;
+    assert(!summarizeParameters(parameters[], McmcWorkspace.init, output[]));
+    assert(summarizeParameters!(Statistic.moments)(parameters[], McmcWorkspace.init, output[]));
+    assert(output[0].mean == 3.5);
 }
 
 @safe pure unittest
