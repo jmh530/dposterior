@@ -1,0 +1,6 @@
+name "posterior-csv"
+targetPath "../../build"
+targetType "executable"
+sourceFiles "app.d"
+dependency "dposterior" path="../.."
+dependency "cmdstand" path="../../../cmdstand"

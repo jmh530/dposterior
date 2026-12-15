@@ -81,7 +81,27 @@ For compiler-checked `@nogc` access through `fit["theta"]`, see [named access an
 
 Set `options.saveWarmup = true` before sampling to retain warmup. No saved warmup means zero-length warmup rows. For inference use sampling draws. Use `.all` to inspect a complete saved trace.
 
-[CmdStanD v0.3.0](https://github.com/jmh530/cmdstand/tree/v0.3.0) stores phases separately. For a single sampling matrix, pass `fit.column("theta").byChain` directly. To retain both phases, give `fromPhases` one matrix per selected variable in matching order.
+### Read CmdStan CSV files
+
+The [CSV example](examples/cmdstand/app.d) uses the sibling CmdStanD checkout with `FitVariable.series` (tested at `d279c4b`). Pass a scalar name followed by one CSV per chain. No CmdStan installation is needed.
+
+```sh
+dub run --root=examples/cmdstand -- theta chain1.csv chain2.csv
+```
+
+```d
+import cmdstan : variable, DrawPhase;
+import posterior;
+
+auto samples = fit.variable("theta").series;
+auto warmup = fit.variable("theta", DrawPhase.warmup).series;
+auto draws = fromPhases([samples], [warmup], ["theta"]);
+auto result = summarizeDraws(draws["theta"]);
+```
+
+Each call to `series` allocates the outer array of traces and borrows each chain's numeric storage. Reuse `samples` directly for sampling-only analysis. For a structured variable, `fit.variable("beta").series(0)` selects the first component.
+
+For [CmdStanD v0.3.0](https://github.com/jmh530/cmdstand/tree/v0.3.0), use the older column API.
 
 ```d
 import cmdstan : column, DrawPhase;
@@ -118,7 +138,7 @@ void main()
 }
 ```
 
-With CmdStanD's own `cmdstand:mir` adapter use `fit.variable!0("theta").asSlice` after importing `cmdstan : variable` and `cmdstan.mir : asSlice`. If combining both adapters, import `cmdstan.mir : cmdSlice = asSlice` to keep the names distinct.
+With the CmdStanD checkout above, import `cmdstan : variable` and `cmdstan.mir : cmdSlice = asSlice`. Use `fit.variable("theta").cmdSlice(0)[0 .. $]` for a Mir view of the first chain. CmdStanD v0.3.0 provides a matrix across chains via `fit.variable!0("theta").cmdSlice`.
 
 For a shared DStan result, choose the rank when requesting a structured slice. The rank counts only component axes. A mismatch throws. All views borrow the original values and preserve their qualifiers. Keep storage alive and stable.
 
