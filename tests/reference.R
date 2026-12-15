@@ -27,6 +27,12 @@ binary <- matrix(rep(0:1, 10), ncol=1)
 stopifnot(ess_tail(binary) == 10, ess_quantile(binary, .95) == 10,
           mcse_quantile(binary, .95) == 0)
 
+# Odd ramp used in the SD scaling regression. Squared deviations give
+# a different ESS from the absolute deviations used by posterior 1.5.0.
+ramp <- matrix(0:12, ncol = 1)
+stopifnot(abs(ess_sd(ramp) - 7.6326846528084875) < 1e-12,
+          abs(mcse_sd(ramp) - 0.60024380579421355) < 1e-12)
+
 # Balanced binary draws have constant squared deviations.
 for (n in 3:100) {
   for (v in list(rep(0:1, each=n), rep(0:1, n))) {

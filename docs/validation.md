@@ -80,6 +80,10 @@ Rscript tests/reference.R
 - The standalone Python oracle uses 760 decimal digits, Gauss–Legendre π and Newton refinement against an integrated exponential series. Extra digits absorb cancellation down to the smallest positive binary64 probability. Tests compare central, extreme and reflected rank inputs within a few binary64 rounding units. The optional score benchmark checks all 4,000 ranks against Mir.
 - Independent checks include E-BFMI 5/(14/3) for energies 1, 2, 4, explicit lag products, order statistics, interval ties, paired counts, chain permutations, affine rescaling and monotone rank transformations. The [performance study](../benchmarks/README.md) compares direct, accelerated and client ESS.
 
+## Standard deviation precision
+
+The 13-draw ramp in `tests/reference.R` checks the ordinary case against posterior 1.8.1. For the extreme cases in `posterior.diagnostics`, direct fourth powers overflow in double precision. Use the analytic limit instead. When one middle draw M dominates a chain of N observations, the retained squared deviations approach a common constant plus a term proportional to each retained draw. Their ESS approaches the mean ESS of the retained chain. Dividing SD MCSE by |M| gives (N − 2) / (2 N √ESS) in the limit. A second case checks cancellation when two chains have opposite extreme middle draws.
+
 ## Real client representations
 
 Use adjacent checkouts of DStan and CmdStanD. The probe imports DStan through its DUB package and exercises the shared Draws implementation. Use the local DStan shared-draw branch based on fe4e766 with the matching dposterior changes for DrawLayout. The probe targets the column API in [CmdStanD v0.3.0](https://github.com/jmh530/cmdstand/tree/v0.3.0) at b2a1a2dca36f3dd6dbf306f9429cb86e0645e5ab. Export that tag into an unused local build directory so the sibling checkout can use a different revision.

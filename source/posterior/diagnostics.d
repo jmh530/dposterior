@@ -423,6 +423,84 @@ double mcseSd(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
     }
 }
 
+@safe pure unittest
+{
+    // The middle affects the pooled moments but not the split lags. For
+    // six small draws and one outlier M, the squared deviations approach
+    // M^2/49 and 36 M^2/49. The retained ESS is 3, so MCSE/M -> 5/(14 sqrt(3)).
+    auto work = McmcWorkspace(14);
+    foreach (outlier; [0x1p60, -0x1p60, double.max, -double.max])
+    {
+        auto x = [[0.0, 1, 2, outlier, 0, 1, 2]];
+        assert(essSd(x, work) == 3);
+        assert(abs(mcseSd(x, work) / abs(outlier) - 5 / (14 * sqrt(3.0))) < 1e-14);
+        assert(essSd(x) == essSd(x, work));
+        assert(mcseSd(x) == mcseSd(x, work));
+        assert(x[0][3] == outlier);
+    }
+    auto opposite = [[0., 1, 2, double.max, 0, 1, 2],
+                     [0., 1, 2, -double.max, 0, 1, 2]];
+    assert(essSd(opposite, work) == 6);
+    assert(abs(mcseSd(opposite, work) / double.max - 1 / sqrt(28.0)) < 1e-14);
+    // The third middle sets the pooled mean to s/2 after the other
+    // middles cancel. Dropping it would give a spurious finite ESS.
+    auto scratch = McmcWorkspace(21);
+    foreach (s; [0x1p-100, 0x1p-200, 0x1p-1073])
+    {
+        auto x = [[0., s, 0, double.max, s, 0, s],
+                  [0., s, 0, 1.5 * s, s, 0, s],
+                  [0., s, 0, -double.max, s, 0, s]];
+        assert(isNaN(essSd(x, scratch)) && isNaN(mcseSd(x, scratch)));
+        x[1][3] = 0;
+        assert(essSd(x, scratch) == 9 && isFinite(mcseSd(x, scratch)));
+    }
+    // Cancellation must not depend on the normalization threshold.
+    foreach (m; [0x1p100, 0x1p151, double.max])
+    {
+        auto pair = [[1., -1, 1, m, -1, 1, -1],
+                     [1., -1, 1, -m, -1, 1, -1]];
+        assert(isNaN(essSd(pair, work)) && isNaN(mcseSd(pair, work)));
+        pair[0][0] = -1;
+        assert(essSd(pair, work) == 6 && isFinite(mcseSd(pair, work)));
+    }
+
+    // Both extreme and unit-scale middles cancel. The remaining 3 * s
+    // puts the pooled mean exactly halfway between the retained values.
+    auto mixedWork = McmcWorkspace(42);
+    foreach (s; [0x1p-100, 0x1p-200, 0x1p-1073])
+    {
+        double[][] mixed;
+        foreach (m; [double.max, -double.max, 2., -1., -1., 3 * s])
+            mixed ~= [0., s, 0, m, s, 0, s];
+        assert(isNaN(essSd(mixed, mixedWork)) && isNaN(mcseSd(mixed, mixedWork)));
+        mixed[5][3] = 0;
+        assert(essSd(mixed, mixedWork) == 18 && isFinite(mcseSd(mixed, mixedWork)));
+    }
+
+    // Rounding the sum of the two middles before subtracting the
+    // common offset loses one unit at this scale.
+    auto shifted = [[0., 1, 2, 4, 4, 5, 6], [0., 1, 2, 3, 4, 5, 6]];
+    const unshiftedError = mcseSd(shifted, work);
+    foreach (row; shifted)
+        foreach (ref v; row)
+            v += 0x1p52;
+    assert(mcseSd(shifted, work) == unshiftedError);
+
+    // With enough lags to advance truncation, the transformed trace
+    // approaches an affine copy of the retained ramp as the middle grows.
+    auto ramp = [[0., 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]];
+    assert(abs(essSd(ramp, work) - 7.6326846528084875) < 1e-12);
+    assert(abs(mcseSd(ramp, work) - 0.60024380579421355) < 1e-12);
+    const limit = essMean(ramp, work);
+    ramp[0][6] = double.max;
+    assert(abs(essSd(ramp, work) - limit) < 1e-12);
+    assert(abs(mcseSd(ramp, work) / double.max - 11 / (26 * sqrt(limit))) < 1e-12);
+
+    // Equal retained deviations even though the full sample has three values.
+    assert(isNaN(essSd([[2., 2, 0, 0, 5, 0, 0, 0, 0]])));
+    assert(isNaN(mcseSd([[2., 2, 0, 0, 5, 0, 0, 0, 0]])));
+}
+
 // A constant squared deviation permits at most two distinct draws. Test
 // multiplicities exactly because rounding the mean can break the symmetry.
 private bool constantSquares(const(double)[] x) @safe pure nothrow @nogc
@@ -478,6 +556,8 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
     static if (ordered)
         auto items = work.ordered[0 .. total];
     size_t next = 0;
+    static if (squared)
+        double retainedMax = 0;
     static if (!ordered)
         double largest = 0;
     foreach (c; 0 .. m)
@@ -498,6 +578,9 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
                 static if (which == Estimate.mcse || squared)
                 {
                     largest = max(largest, abs(x));
+                    static if (squared)
+                        if (!skip)
+                            retainedMax = max(retainedMax, abs(x));
                     work.values[c * n + i] = x;
                 }
                 else if (!skip)
@@ -551,15 +634,15 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
             return isFinite(width) ? width / 2 : items[j].value / 2 - items[i].value / 2;
         }
     }
+    else static if (squared)
+        return sdEstimate!(which == Estimate.sdError)(work.values[0 .. total], n,
+            largest, retainedMax, work.spectrum);
     else
     {
-        static if (which == Estimate.mcse || squared)
+        static if (which == Estimate.mcse)
             auto full = work.values[0 .. total];
         else
             auto full = values;
-        static if (squared)
-            if (constantSquares(full))
-                return double.nan;
         const exponent = normalize(full, largest);
         static if (which == Estimate.mcse)
         {
@@ -572,32 +655,7 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
                 ss += delta * ((v - origin) - mean);
             }
         }
-        else static if (squared)
-        {
-            const origin = full[0];
-            double sum = 0, correction = 0;
-            foreach (v; full)
-            {
-                const x = v - origin;
-                const nextSum = sum + x;
-                correction += abs(sum) >= abs(x) ? (sum - nextSum) + x : (x - nextSum) + sum;
-                sum = nextSum;
-            }
-            const mean = (sum + correction) / total;
-            // Shift the squared values too, preserving small differences
-            // when the deviations are nearly equal in magnitude.
-            const first = mean ^^ 2;
-            double offset = 0, scatter = 0;
-            foreach (i, ref v; full)
-            {
-                v = ((v - origin) - mean) ^^ 2;
-                const delta = (v - first) - offset;
-                offset += delta / (i + 1);
-                scatter += delta * ((v - first) - offset);
-            }
-            const variance = first + offset;
-        }
-        if ((which == Estimate.mcse || squared) && n % 2)
+        if (which == Estimate.mcse && n % 2)
         {
             next = 0;
             foreach (i, v; full)
@@ -607,20 +665,150 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
         const result = measure!effective(values, half, work.spectrum);
         static if (which == Estimate.mcse)
             return binaryScale(sqrt(ss / (total - 1) / result), exponent);
-        else static if (which == Estimate.sdError)
-            return binaryScale(0.5 * sqrt(scatter / total / variance / result), exponent);
         else
             return result;
     }
 }
 
+private void addCompensated(ref double sum, ref double correction, double x)
+    @safe pure nothrow @nogc
+{
+    const next = sum + x;
+    correction += abs(sum) >= abs(x) ? (sum - next) + x : (x - next) + sum;
+    sum = next;
+}
+
+// Sum the discarded middles and subtract the origin before rounding.
+// Opposite extremes can cancel at several scales, leaving a subnormal draw
+// significant. Store signed base-2^32 digits in units of 2^-1074. The
+// 2098 bits of the binary64 range plus 64 bits for the chain count
+// fit in 68 digits. Return the sum in units of 2^exponent.
+private double middleOffsetSum(const(double)[] full, size_t n, ref int exponent)
+    @safe pure nothrow @nogc
+{
+    int[68] digits;
+    void accumulate(double v) @safe pure nothrow @nogc
+    {
+        if (!v)
+            return;
+        int e;
+        const fraction = frexp(v, e);
+        const bit = e + 1073;
+        int i = bit / 32;
+        double x = binaryScale(fraction, bit % 32 + 1);
+        while (x != 0)
+        {
+            const part = cast(long)x;
+            // Keep each digit signed so cancellation across adjacent
+            // digits does not require subtracting two rounded totals.
+            long carry = part;
+            for (int j = i; carry; ++j)
+            {
+                const next = digits[j] + carry;
+                digits[j] = cast(int)next;
+                carry = (next - digits[j]) >> 32;
+            }
+            x = (x - part) * 0x1p32;
+            --i;
+        }
+    }
+    foreach (c; 0 .. full.length / n)
+    {
+        accumulate(full[c * n + n / 2]);
+        accumulate(-full[0]);
+    }
+    foreach_reverse (i, digit; digits)
+    {
+        if (!digit)
+            continue;
+        const base = cast(int)i * 32 - 1074;
+        exponent = max(exponent, base + 32);
+        // The leading digit can have just one bit. Two more digits
+        // cover the full significand even after cancellation.
+        double total = 0;
+        foreach (j; 0 .. 3)
+            if (j <= i)
+                total += binaryScale(digits[i - j], base - 32 * j - exponent);
+        return total;
+    }
+    return 0;
+}
+
+// The first draw is always retained. With d = x - first and m = mean(d),
+// subtracting m^2 from every squared deviation leaves d * (d - 2*m).
+// Scale the first factor using retained draws only. A discarded outlier
+// can otherwise round every retained square to the same value.
+private double sdEstimate(bool error)(double[] full, size_t n, double largest,
+    double retainedMax, Spectrum fft)
+    @safe pure nothrow @nogc
+{
+    if (constantSquares(full))
+        return double.nan;
+    const half = n / 2;
+    const exponent = scaleExponent(largest);
+    // Opposite discarded extremes can cancel. In that case even the
+    // second factor needs the smaller scale of the retained draws.
+    const retainedExponent = scaleExponent(retainedMax);
+    int meanExponent = retainedExponent;
+    double sum = n % 2 ? middleOffsetSum(full, n, meanExponent) : 0;
+    const origin = binaryScale(full[0], -meanExponent);
+    double correction = 0;
+    foreach (i, v; full)
+    {
+        if (n % 2 && i % n == half)
+            continue;
+        addCompensated(sum, correction, binaryScale(v, -meanExponent) - origin);
+    }
+    const mean = (sum + correction) / full.length;
+    const first = binaryScale(full[0], -retainedExponent);
+    static if (error)
+    {
+        const pooledOrigin = binaryScale(full[0], -exponent);
+        const pooledMean = binaryScale(mean, meanExponent - exponent);
+        double second = 0, offset = 0, scatter = 0;
+    }
+    size_t kept;
+    foreach (i, v; full)
+    {
+        static if (error)
+        {
+            // The population mean of the squares uses all draws. Compute
+            // their scatter from the shifted squares without cancellation.
+            const d = binaryScale(v, -exponent) - pooledOrigin;
+            second += (d - pooledMean) ^^ 2;
+            const shifted = d * (d - 2 * pooledMean);
+            const delta = shifted - offset;
+            offset += delta / (i + 1);
+            scatter += delta * (shifted - offset);
+        }
+        if (n % 2 && i % n == half)
+            continue;
+        const local = binaryScale(v, -retainedExponent) - first;
+        const factor = binaryScale(v, -meanExponent) - origin - 2 * mean;
+        full[kept++] = local * factor;
+    }
+    const ess = measure!true(full[0 .. kept], half, fft);
+    static if (error)
+        return binaryScale(0.5 * sqrt(scatter / second / ess), exponent);
+    else
+        return ess;
+}
+
 // Leave ample headroom even for fourth moments and long traces.
-package int normalize(double[] x, double largest) @safe pure nothrow @nogc
+private int scaleExponent(double largest) @safe pure nothrow @nogc
 {
     if (largest == 0 || (largest >= 0x1p-150 && largest <= 0x1p150))
         return 0;
     int exponent;
     frexp(largest, exponent);
+    return exponent;
+}
+
+package int normalize(double[] x, double largest) @safe pure nothrow @nogc
+{
+    const exponent = scaleExponent(largest);
+    if (!exponent)
+        return 0;
     foreach (ref v; x)
         v = binaryScale(v, -exponent);
     return exponent;
