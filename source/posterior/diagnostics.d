@@ -14,8 +14,7 @@ A constant pooled series (including a constant required transformation)
 gives NaN. Distinct constant halves with zero within-chain variance give
 infinite R-hat. Individual constant halves are allowed.
 
-The original estimators follow R posterior 1.5.0. SD ESS uses squared
-deviations following 1.8.1. Direct lag sums take quadratic worst-case time
+The estimators follow R posterior 1.8.1. Direct lag sums take quadratic worst-case time
 per chain. Optional workspace FFT buffers accelerate persistent chains. See $(LINK2 https://doi.org/10.1214/20-BA1221, Vehtari et al.).
 
 License: $(HTTP www.apache.org/licenses/LICENSE-2.0, Apache-2.0)
@@ -211,8 +210,9 @@ Params:
     Work = McmcWorkspace or typeof(null) by default.
     work = Workspace for all draws. Null allocates temporary GC storage.
         Insufficient capacity returns NaN.
-Returns: The smaller split ESS of indicators for draws at or below the 5th and 95th
-    percentiles as a double, or NaN for invalid input as described in the module.
+Returns: The smaller split ESS for draws at or below the 5th percentile
+    and at or above the 95th percentile as a double. Returns NaN for
+    invalid input or if either indicator is constant.
 +/
 double essTail(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
     if (isChains!Chains && (is(Work == McmcWorkspace) || is(Work == typeof(null))))
@@ -277,22 +277,21 @@ double mcseMean(Chains, Work = typeof(null))(Chains chains, Work work = Work.ini
 
 /++
 Estimate split ESS of the inclusive indicator at a pooled type 7 quantile.
+Count draws at or below the cutoff through the median and at or above
+the cutoff for probabilities greater than 0.5.
 Params:
     Chains = Indexable collection of indexable series.
     chains = Borrowed equal-length post-warmup chains, at least six draws each.
     p = Probability strictly between zero and one.
     Work = McmcWorkspace or typeof(null) by default.
     work = Scratch for all observations. Null allocates temporary GC storage.
-    mirror = Use >= above the median as in posterior 1.8.1.
-        False (default) always uses <= as in posterior 1.5.0.
 Returns: Indicator ESS as a double,
     or NaN on invalid input, insufficient space or a constant transformation.
 +/
-double essQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work work = Work.init,
-    bool mirror = false)
+double essQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work work = Work.init)
     if (isChains!Chains && (is(Work == McmcWorkspace) || is(Work == typeof(null))))
 {
-    return estimate!(Estimate.quantile)(chains, work, p, mirror);
+    return estimate!(Estimate.quantile)(chains, work, p);
 }
 
 ///
@@ -303,23 +302,21 @@ double essQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work wo
 }
 
 /++
-Estimate quantile MCSE by the posterior beta order-statistic method.
+Estimate quantile MCSE by the posterior beta order-statistic method
+using the same inclusive indicators as essQuantile.
 Params:
     Chains = Indexable collection of indexable series.
     chains = Borrowed equal-length post-warmup chains, at least six draws each.
     p = Probability strictly between zero and one.
     Work = McmcWorkspace or typeof(null) by default.
     work = Scratch for all observations. Null allocates temporary GC storage.
-    mirror = Use >= above the median as in posterior 1.8.1.
-        False (default) always uses <= as in posterior 1.5.0.
 Returns: Half the difference of the bounding order statistics as a double,
     or NaN on invalid input, insufficient space or a constant transformation.
 +/
-double mcseQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work work = Work.init,
-    bool mirror = false)
+double mcseQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work work = Work.init)
     if (isChains!Chains && (is(Work == McmcWorkspace) || is(Work == typeof(null))))
 {
-    return estimate!(Estimate.quantileError)(chains, work, p, mirror);
+    return estimate!(Estimate.quantileError)(chains, work, p);
 }
 
 ///
@@ -327,6 +324,24 @@ double mcseQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work w
 {
     auto x = [[1., 2, 4, 5, 6, 9]];
     assert(mcseQuantile(x, 0.5) >= 0);
+}
+
+@safe pure unittest
+{
+    auto binary = new double[][](1, 20);
+    foreach (i, ref v; binary[0])
+        v = i % 2;
+    auto work = McmcWorkspace(20);
+    assert(essQuantile(binary, .95, work) == 10);
+    assert(mcseQuantile(binary, .95, work) == 0);
+    assert(essTail(binary) == 10);
+
+    auto x = [[0., 0, 1, 2, 2, 2, 2, 2]];
+    auto reflected = [[0., 0, -1, -2, -2, -2, -2, -2]];
+    assert(essQuantile(x, .75) == essQuantile(reflected, .25));
+    assert(essTail(x) == essTail(reflected));
+    assert(isNaN(essQuantile(x, .5))); // Inclusive lower indicator at the median.
+    assert(isNaN(mcseQuantile(x, .5)));
 }
 
 /++
@@ -428,7 +443,7 @@ private bool constantSquares(const(double)[] x) @safe pure nothrow @nogc
 }
 
 private double estimate(Estimate which, Chains, Work)(Chains chains, Work supplied,
-    double p = 0, bool mirror = false)
+    double p = 0)
 {
     enum ranked = which == Estimate.modern || which == Estimate.bulk;
     enum quant = which == Estimate.quantile || which == Estimate.quantileError;
@@ -512,20 +527,10 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
         }
     }
     else static if (which == Estimate.tail)
-    {
-        double result = double.infinity;
-        foreach (prob; [0.05, 0.95])
-        {
-            const ess = indicatorEss(items, values, half, prob, false, work.spectrum);
-            if (isNaN(ess))
-                return double.nan;
-            result = min(ess, result);
-        }
-        return result;
-    }
+        return tailEss(items, values, half, work.spectrum);
     else static if (quant)
     {
-        const ess = indicatorEss(items, values, half, p, mirror, work.spectrum);
+        const ess = indicatorEss(items, values, half, p, work.spectrum);
         static if (which == Estimate.quantile)
             return ess;
         else
@@ -621,13 +626,23 @@ package int normalize(double[] x, double largest) @safe pure nothrow @nogc
     return exponent;
 }
 
-package double indicatorEss(const(Observation)[] items, double[] values, size_t half,
-    double p, bool mirror, Spectrum fft) @safe pure nothrow @nogc
+package double tailEss(const(Observation)[] items, double[] values, size_t half,
+    Spectrum fft) @safe pure nothrow @nogc
+{
+    const lower = indicatorEss(items, values, half, .05, fft);
+    if (isNaN(lower))
+        return double.nan;
+    const upper = indicatorEss(items, values, half, .95, fft);
+    return isNaN(upper) ? double.nan : min(lower, upper);
+}
+
+private double indicatorEss(const(Observation)[] items, double[] values, size_t half,
+    double p, Spectrum fft) @safe pure nothrow @nogc
 {
     const cutoff = quantile7(items, p);
     foreach (item; items)
         if (item.index != size_t.max)
-            values[item.index] = (mirror && p > 0.5 ? item.value >= cutoff : item.value <= cutoff) ? 1 : 0;
+            values[item.index] = (p > 0.5 ? item.value >= cutoff : item.value <= cutoff) ? 1 : 0;
     return measure!true(values, half, fft);
 }
 
@@ -917,16 +932,16 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
     check(101, 0, 5, [0.9947233764266847, 1.344976027111911, 449.3088490940101,
         36.51532224037656, 421.7798295861014, 3.886506873485964]);
     check(100, 0, 1, [0.9950290439443105, 0.9997405571148219, 446.1502445231123,
-        365.5924427428739, 471.8140681922791, 1.328568070254207]);
+        375.42606981891004, 471.8140681922791, 1.328568070254207]);
     check(7, 0, 1, [0.8754859433912712, 0.9291917480054962, 12, 12, 12, 8.49963039968309]);
-    check(20, 0, 1, [0.9486832980505138, double.nan, 40, double.nan, 40, 0.079555728417573], 1);
+    check(20, 0, 1, [0.9486832980505138, double.nan, 40, 40, 40, 0.079555728417573], 1);
     check(100, 0, 1, [2.085201963093924, 1.731041934511164, 6.51032572012619,
         61.95477352163358, 5.652796132631802, 12.16536256727608], 2);
     check(101, 0, 1, [0.9941631351571413, 1.495630551978109, 430.0578691145456,
-        253.2324875480052, 455.6712656149743, 1.191220600337842], 3);
+        239.3061467672583, 455.6712656149743, 1.191220600337842], 3);
     check(20, 0, 1, [double.infinity, double.infinity, 6.666666666666667,
-        double.nan, 6.666666666666667, 0.4357446703305951], 4);
-    assert(finite == 49 && worst <= 2e-12);
+        6.666666666666667, 6.666666666666667, 0.4357446703305951], 4);
+    assert(finite == 51 && worst <= 2e-12);
     version (PosteriorAudit)
     {
         import std.stdio : writefln;
@@ -983,7 +998,7 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
     assert(abs(essSd(x, w) - 290.74000744990923) < 1e-10);
     assert(abs(mcseSd(x, w) - 0.745160622648769) < 1e-13);
     assert(abs(essQuantile(x, .25, w) - 519.4781904512382) < 1e-10);
-    assert(abs(essQuantile(x, .95, w, true) - 375.42606981891) < 1e-10);
+    assert(abs(essQuantile(x, .95, w) - 375.42606981891) < 1e-10);
     foreach (p; [.05, .25, .5, .95])
         assert(mcseQuantile(x, p, w) == (p == .05 || p == .95 ? 1.5 : 2.5));
     // The odd-length R fixture centers before discarding middle draws.
@@ -1027,5 +1042,5 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
     assert(abs(essQuantile(x, .5) - 4.504299375368813) < 1e-12);
     assert(mcseQuantile(x, .5) == 20);
     assert(mcseQuantile(x, .25) == 11);
-    assert(isNaN(essQuantile([[0., 0, 0, 1, 1, 1]], .95)));
+    assert(mcseQuantile(x, .95) == 3.5);
 }

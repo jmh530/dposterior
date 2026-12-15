@@ -1,5 +1,5 @@
 library(posterior)
-stopifnot(packageVersion("posterior") == "1.5.0")
+stopifnot(packageVersion("posterior") == "1.8.1")
 check <- function(x) {
   print(c(split=rhat_basic(x), modern=rhat(x), bulk=ess_bulk(x),
           tail=ess_tail(x), mean=ess_mean(x), mcse=mcse_mean(x)), digits=17)
@@ -18,18 +18,21 @@ check(cbind(rep(1,101), x[,2:4]))
 check(matrix(rep(1:4, each=20), ncol=4))
 
 for (z in list(x, fixture(100), outer(1:100,0:3,"+"))) {
-  print(c(ess_sd(z), ess_mean((z - mean(z))^2), mcse_sd(z), ess_quantile(z, c(.05,.25,.5,.95)),
+  print(c(ess_sd(z), mcse_sd(z), ess_quantile(z, c(.05,.25,.5,.95)),
           mcse_quantile(z, c(.05,.25,.5,.95))), digits=17)
-  # posterior 1.8.1 upper indicator
-  print(ess_mean(z >= quantile(z,.95)), digits=17)
 }
 
-# SD ESS uses the squared transformation, unlike ess_sd in posterior 1.5.0.
+# The upper indicator includes all draws tied at the maximum.
+binary <- matrix(rep(0:1, 10), ncol=1)
+stopifnot(ess_tail(binary) == 10, ess_quantile(binary, .95) == 10,
+          mcse_quantile(binary, .95) == 0)
+
+# Balanced binary draws have constant squared deviations.
 for (n in 3:100) {
   for (v in list(rep(0:1, each=n), rep(0:1, n))) {
     z <- matrix(v, ncol=1)
     y <- (z - mean(z))^2
-    stopifnot(all(y == .25), is.na(ess_mean(y)), is.na(mcse_sd(z)))
+    stopifnot(all(y == .25), is.na(ess_sd(z)), is.na(mcse_sd(z)))
   }
 }
 

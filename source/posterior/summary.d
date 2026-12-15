@@ -14,7 +14,7 @@ import std.traits : Unqual;
 private enum isCollection(C) = isInstanceOf!(DrawCollection, C) || is(Unqual!C == Draws);
 import posterior.draws : drawCount;
 import std.math : abs, frexp, isFinite, isNaN, sqrt;
-import std.algorithm : min, max, sort;
+import std.algorithm : max, sort;
 
 /// Combine flags with bitwise OR. Moments alone stream without scratch.
 enum Statistic : uint
@@ -23,7 +23,7 @@ enum Statistic : uint
     median = 2, /// Pooled type 7 median.
     convergence = 4, /// Modern R-hat.
     bulk = 8, /// Bulk ESS.
-    tail = 16, /// Tail ESS with posterior 1.5.0 indicators.
+    tail = 16, /// Tail ESS with inclusive lower and upper indicators.
     error = 32, /// Mean MCSE.
     all = 63 /// Default combination.
 }
@@ -195,12 +195,7 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
             static if (stats & Statistic.tail)
             {
                 if (half >= 3)
-                {
-                    const a = indicatorEss(items, x, half, .05, false, w.spectrum);
-                    const b = indicatorEss(items, x, half, .95, false, w.spectrum);
-                    if (!isNaN(a) && !isNaN(b))
-                        result.tail = min(a, b);
-                }
+                    result.tail = tailEss(items, x, half, w.spectrum);
             }
         }
     }
@@ -286,6 +281,9 @@ bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters para
     assert(outValues == [1., 4, 9]);
     assert(s.rhat == rhat(x) && s.bulk == essBulk(x));
     assert(s.tail == essTail(x) && s.mcse == mcseMean(x));
+    auto binary = [[0., 1, 0, 1, 0, 1]];
+    assert(summarizeDraws(binary).tail == 3);
+    assert(summarizeDraws!(Statistic.tail)(binary, McmcWorkspace(6)).tail == 3);
     assert(x[0] == original);
     assert(isNaN(summarizeDraws(x, McmcWorkspace(1)).mean));
     assert(summarizeDraws(paired!((a,b) => a-b)(x,x)).sd == 0);
