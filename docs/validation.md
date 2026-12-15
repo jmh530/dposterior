@@ -103,6 +103,8 @@ foreach ($cc in $d,$l) {
 }
 ```
 
+The [standalone example](../examples/analysis/app.d) needs neither client. Run `dub run --root=examples/analysis --skip-registry=all` to check the paired effect against its known simulated mean and standard deviation.
+
 ## Shared result integration
 
 DMD 2.114.0 and LDC 1.43.0 passed the core and Mir suites on Windows and Ubuntu under WSL. Both also passed DStan unit tests on each platform, the optional DStan Mir example tests on Windows and the full DStan integration suite on Ubuntu with TinyStan 0.3.3. The structured model checks vector and matrix dimensions, arrays of vectors, saved warmup and an aliased component after model closure. The Mir tests check the same rectangular layout with synthetic data, including empty sampling rows, rank errors and storage qualifiers.

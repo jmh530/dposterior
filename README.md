@@ -42,6 +42,19 @@ void main()
 
 These tiny examples illustrate the API. Use substantially longer chains for inference. Diagnostics require a rectangular matrix indexed by **chain, then post-warmup iteration**. Intervals and probabilities also accept a single series.
 
+### Compare two groups
+
+Run `dub run --root=examples/analysis` for a [complete analysis](examples/analysis/app.d) with four synthetic chains. Each group shares an uncertain baseline. The example excludes 50 saved warmup rows per chain and reuses a workspace to summarize 4,000 sampling draws per group.
+
+```d
+auto effect = paired!((t, c) => t - c)(fit["treatment"], fit["control"]);
+double[2] bounds;
+auto summary = summarizeDraws(effect, work, [.05, .95], bounds[]);
+auto probabilityAboveOne = probability!(v => v > 1)(effect);
+```
+
+Pairing draws from the same chain and iteration cancels the shared baseline. The effect distribution has mean 2 and standard deviation 1.5. Its central 90% interval includes zero even though roughly three quarters of draws exceed one.
+
 ## Choose an operation
 
 | Import | Operations |

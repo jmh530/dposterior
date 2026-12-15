@@ -1,0 +1,5 @@
+name "posterior-analysis"
+targetPath "../../build"
+targetType "executable"
+sourceFiles "app.d"
+dependency "dposterior" path="../.."

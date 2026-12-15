@@ -17,6 +17,8 @@ jobs:
           compiler: ${{ matrix.dc }}
       - name: Test the standalone core without registry access
         run: dub test --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Run the posterior analysis example
+        run: dub run --root=examples/analysis --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Test the Mir adapter
         run: dub test :mir "--compiler=${{ env.DC }}"
       - name: Check borrowed views with DIP1000
