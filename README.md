@@ -171,5 +171,10 @@ auto trace = fit.select("theta").all.asMir["theta"];
 - [Choosing statistics, preserving pairing and reusing memory](docs/analysis.md)
 - [Reference generation, compiler matrix and client probes](docs/validation.md)
 - [Performance measurements and reproduction](benchmarks/README.md)
+- [Changelog](CHANGELOG.md)
 
-Run `dub test` for the core and `dub test :mir` for the adapter. Generate module documentation with `dub build --build=docs` and `dub build :mir --build=docs`. The client probes and benchmarks are separate opt-in programs. The library is licensed under [Apache-2.0](LICENSE).
+Run `dub test` for the core and `dub test :mir` for the adapter. Generate module documentation with `dub build --build=docs` and `dub build :mir --build=docs`. The client probes and benchmarks are separate opt-in programs.
+
+## License
+
+dposterior is distributed under [Apache-2.0](LICENSE). The shared result implementation in [posterior.result](source/posterior/result.d) contains code adapted from DStan and retains its BSD-3-Clause notice. See [third-party notices](THIRD_PARTY_NOTICES.md) for the full terms for that code.

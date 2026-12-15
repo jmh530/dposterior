@@ -1,5 +1,7 @@
 name "mir"
-description "Borrow posterior parameter matrices from Mir ndslices"
+homepage "https://github.com/jmh530/dposterior"
+authors "John Michael Hall (maintainer)"
+description "Analyze Mir ndslices and expose posterior draws as zero-copy Mir views"
 license "Apache-2.0"
 targetType "library"
 targetPath "../build"

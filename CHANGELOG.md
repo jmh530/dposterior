@@ -1,0 +1,23 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+Initial release of dposterior, a D library for analyzing posterior draws. The core depends only on Phobos. The optional `dposterior:mir` package adds Mir ndslice support.
+
+### Working with draws
+
+- Analyze chain-by-iteration arrays, strided columns and separate chain buffers without copying observations.
+- Keep saved warmup and sampling draws together with `Draws` or `asDraws`, or combine separate phase buffers with `fromPhases`. Named access defaults to sampling draws.
+- Select scalar columns and structured components by name. Reuse a `DrawLayout` across fits with the same column order.
+- Convert borrowed results to Mir views with `asMir` and `asSlice`. Keep the underlying data alive and its shape stable while using a view.
+
+### Estimation and diagnostics
+
+- Summarize one quantity or a collection. Compute quantiles, equal-tailed and shortest contiguous intervals, and empirical probabilities. Use `paired` for transformations that preserve chain and iteration alignment.
+- Compute split and rank-normalized R-hat, bulk and tail ESS, ESS and Monte Carlo standard errors for means, standard deviations and quantiles, and per-chain E-BFMI.
+- Include ties in the corresponding lower or upper tail and use squared deviations for SD diagnostics, following R posterior 1.8.1.
+- Reuse `McmcWorkspace` for repeated analysis and optionally allocate FFT buffers for persistent chains. Batch summaries reject insufficient workspace or mismatched output lengths before writing results.
+
+### Getting started
+
+Run the [paired analysis example](examples/analysis/app.d) with `dub run --root=examples/analysis`. See the [analysis guide](docs/analysis.md) for estimator definitions and the [validation notes](docs/validation.md) for compiler versions, reference checks and optional client examples.
