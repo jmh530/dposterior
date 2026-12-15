@@ -114,7 +114,7 @@ auto result = summarizeDraws(draws["theta"]);
 
 Each call to `series` allocates the outer array of traces and borrows each chain's numeric storage. Reuse `samples` directly for sampling-only analysis. For a structured variable, `fit.variable("beta").series(0)` selects the first component.
 
-For [CmdStanD v0.3.0](https://github.com/jmh530/cmdstand/tree/v0.3.0), use the older column API.
+For [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0), use the column API to retain both phases.
 
 ```d
 import cmdstan : column, DrawPhase;
@@ -126,6 +126,22 @@ auto draws = fromPhases(
     ["theta"]);
 auto result = summarizeDraws(draws["theta"]);
 ```
+
+### Standard deviation diagnostics with CmdStanD
+
+[CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0) stores phases separately. Pass the sampling chains for one scalar directly to DPosterior to estimate the effective sample size and Monte Carlo standard error of its posterior standard deviation.
+
+```d
+import cmdstan : column;
+import posterior : essSd, mcseSd, McmcWorkspace;
+
+auto traces = fit.column("theta").byChain;
+auto work = McmcWorkspace(traces.length * traces[0].length);
+auto effectiveSize = essSd(traces, work);
+auto standardError = mcseSd(traces, work);
+```
+
+This example assumes at least one chain. For a single estimate, `mcseSd(traces)` allocates its own scratch space.
 
 ### Optional Mir adapter
 
@@ -151,7 +167,7 @@ void main()
 }
 ```
 
-With the CmdStanD checkout above, import `cmdstan : variable` and `cmdstan.mir : cmdSlice = asSlice`. Use `fit.variable("theta").cmdSlice(0)[0 .. $]` for a Mir view of the first chain. CmdStanD v0.3.0 provides a matrix across chains via `fit.variable!0("theta").cmdSlice`.
+With the CmdStanD checkout above, import `cmdstan : variable` and `cmdstan.mir : cmdSlice = asSlice`. Use `fit.variable("theta").cmdSlice(0)[0 .. $]` for a Mir view of the first chain. CmdStanD v0.4.0 provides a matrix across chains via `fit.variable!0("theta").cmdSlice`.
 
 For a shared DStan result, choose the rank when requesting a structured slice. The rank counts only component axes. A mismatch throws. All views borrow the original values and preserve their qualifiers. Keep storage alive and stable.
 

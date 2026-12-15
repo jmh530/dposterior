@@ -70,6 +70,8 @@ void main()
     {
         auto s = summarizeDraws(x, w);
         assert(s == reference);
+        assert(essSd(x, w) == essSd(expected, w));
+        assert(mcseSd(x, w) == mcseSd(expected, w));
         foreach (c; 0 .. 2)
             foreach (i; 0 .. 6)
                 assert(x[c][i] == expected[c][i]);
