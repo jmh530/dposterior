@@ -84,6 +84,10 @@ Rscript tests/reference.R
 
 The 13-draw ramp in `tests/reference.R` checks the ordinary case against posterior 1.8.1. For the extreme cases in `posterior.diagnostics`, direct fourth powers overflow in double precision. Use the analytic limit instead. When one middle draw M dominates a chain of N observations, the retained squared deviations approach a common constant plus a term proportional to each retained draw. Their ESS approaches the mean ESS of the retained chain. Dividing SD MCSE by |M| gives (N − 2) / (2 N √ESS) in the limit. A second case checks cancellation when two chains have opposite extreme middle draws.
 
+The reverse case uses six alternating draws of +1 and −1 with a tiny middle draw. With pooled mean μ, the retained squared deviations are 1 + μ² − 2μx. Their ESS is exactly the retained mean ESS for every nonzero middle draw, even when μ underflows. For an exactly zero middle the squared deviations are constant and both SD diagnostics are undefined.
+
+The 12-draw regression perturbs the first observation of a balanced ±1 trace from −1 to −1 + δ, with δ = 2⁻⁵⁰. Subtracting 1 + μ² from the squared deviations and multiplying by 6/δ gives −11 + 5δ for the first observation and −x elsewhere. The test checks ESS against that equivalent trace. Near cancellation the implementation accumulates the residual relative to two retained values before rounding. The threshold selects the arithmetic method and never declares a nonzero residual to be zero.
+
 The optional client probe also compares SD ESS and MCSE for the packed and strided views against ordinary D arrays. Both Windows compilers passed with published [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0) and the shared-draw DStan checkout.
 
 ## Real client representations

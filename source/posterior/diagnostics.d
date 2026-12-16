@@ -501,6 +501,30 @@ double mcseSd(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
     assert(isNaN(mcseSd([[2., 2, 0, 0, 5, 0, 0, 0, 0]])));
 }
 
+@safe pure unittest
+{
+    // The retained squares are 1 + mean^2 - 2 * mean * x. Even if
+    // the mean underflows, a nonzero middle gives the same ESS as x.
+    auto work = McmcWorkspace(12);
+    foreach (middle; [0x1p-60, -0x1p-60, 0x1p-1074])
+    {
+        auto x = [[1., -1, 1, middle, -1, 1, -1]];
+        assert(essSd(x, work) == 3 && essSd(x) == 3);
+        assert(abs(mcseSd(x, work) - 1 / sqrt(84.0)) < 1e-15);
+        assert(mcseSd(x) == mcseSd(x, work));
+        x[0][3] = 0;
+        assert(isNaN(essSd(x, work)) && isNaN(mcseSd(x, work)));
+    }
+
+    // With mean = delta / 12, subtract 1 + mean^2 from the squares
+    // and multiply by 6 / delta to get an independently scaled trace.
+    enum delta = 0x1p-50;
+    auto x = [[-1. + delta, 1, 1, 1, -1, 1, -1, -1, 1, 1, -1, -1]];
+    auto y = [[-11. + 5 * delta, -1, -1, -1, 1, -1, 1, 1, -1, -1, 1, 1]];
+    assert(abs(essSd(x, work) - essMean(y)) < 1e-12);
+    assert(abs(mcseSd(x, work) / 8.168604088680066e-17 - 1) < 1e-12);
+}
+
 // A constant squared deviation permits at most two distinct draws. Test
 // multiplicities exactly because rounding the mean can break the symmetry.
 private bool constantSquares(const(double)[] x) @safe pure nothrow @nogc
@@ -678,12 +702,14 @@ private void addCompensated(ref double sum, ref double correction, double x)
     sum = next;
 }
 
-// Sum the discarded middles and subtract the origin before rounding.
+// Sum the discarded middles relative to the first draw, or compute the
+// full residual sum of (x - first) + (x - other) before rounding.
 // Opposite extremes can cancel at several scales, leaving a subnormal draw
 // significant. Store signed base-2^32 digits in units of 2^-1074. The
 // 2098 bits of the binary64 range plus 64 bits for the chain count
 // fit in 68 digits. Return the sum in units of 2^exponent.
-private double middleOffsetSum(const(double)[] full, size_t n, ref int exponent)
+private double offsetSum(bool residual)(const(double)[] full, size_t n,
+    ref int exponent, double other = 0)
     @safe pure nothrow @nogc
 {
     int[68] digits;
@@ -712,10 +738,43 @@ private double middleOffsetSum(const(double)[] full, size_t n, ref int exponent)
             --i;
         }
     }
-    foreach (c; 0 .. full.length / n)
+    static if (residual)
     {
-        accumulate(full[c * n + n / 2]);
-        accumulate(-full[0]);
+        // Each occurrence of the first anchor cancels one occurrence
+        // of the other. Avoid digit arithmetic for those pairs.
+        size_t firstCount, otherCount;
+        foreach (v; full)
+        {
+            if (v == full[0])
+                ++firstCount;
+            else if (v == other)
+                ++otherCount;
+            else
+            {
+                accumulate(v);
+                accumulate(-full[0]);
+                accumulate(v);
+                accumulate(-other);
+            }
+        }
+        foreach (i; otherCount .. firstCount)
+        {
+            accumulate(full[0]);
+            accumulate(-other);
+        }
+        foreach (i; firstCount .. otherCount)
+        {
+            accumulate(other);
+            accumulate(-full[0]);
+        }
+    }
+    else
+    {
+        foreach (c; 0 .. full.length / n)
+        {
+            accumulate(full[c * n + n / 2]);
+            accumulate(-full[0]);
+        }
     }
     foreach_reverse (i, digit; digits)
     {
@@ -734,6 +793,37 @@ private double middleOffsetSum(const(double)[] full, size_t n, ref int exponent)
     return 0;
 }
 
+// Squared deviations can nearly coincide only when retained draws lie
+// near the first draw or its reflection about the pooled mean. Usually
+// the first different observation rules this out. The tolerance selects
+// arithmetic only; exact equality determines whether a trace is binary.
+private double reflectionAnchor(const(double)[] full, size_t n, int exponent,
+    double origin, double twiceMean, out bool binary) @safe pure nothrow @nogc
+{
+    double other = full[0];
+    binary = true;
+    // Switch when the subtraction risks losing ten or more bits.
+    const tolerance = abs(twiceMean) * 0x1p-10;
+    foreach (i, v; full)
+    {
+        if (v == full[0] || v == other || (n % 2 && i % n == n / 2))
+            continue;
+        const d = binaryScale(v, -exponent) - origin;
+        if (abs(d - twiceMean) <= tolerance)
+        {
+            if (other == full[0])
+                other = v;
+            else if (v != other)
+                binary = false;
+        }
+        else if (abs(d) <= tolerance)
+            binary = false;
+        else
+            return full[0];
+    }
+    return other;
+}
+
 // The first draw is always retained. With d = x - first and m = mean(d),
 // subtracting m^2 from every squared deviation leaves d * (d - 2*m).
 // Scale the first factor using retained draws only. A discarded outlier
@@ -750,7 +840,7 @@ private double sdEstimate(bool error)(double[] full, size_t n, double largest,
     // second factor needs the smaller scale of the retained draws.
     const retainedExponent = scaleExponent(retainedMax);
     int meanExponent = retainedExponent;
-    double sum = n % 2 ? middleOffsetSum(full, n, meanExponent) : 0;
+    double sum = n % 2 ? offsetSum!false(full, n, meanExponent) : 0;
     const origin = binaryScale(full[0], -meanExponent);
     double correction = 0;
     foreach (i, v; full)
@@ -761,11 +851,39 @@ private double sdEstimate(bool error)(double[] full, size_t n, double largest,
     }
     const mean = (sum + correction) / full.length;
     const first = binaryScale(full[0], -retainedExponent);
+    bool binary;
+    const other = reflectionAnchor(full, n, meanExponent, origin, 2 * mean, binary);
+    double anchor = origin, residual = 2 * mean;
     static if (error)
     {
         const pooledOrigin = binaryScale(full[0], -exponent);
         const pooledMean = binaryScale(mean, meanExponent - exponent);
+        double pooledAnchor = pooledOrigin, pooledResidual = 2 * pooledMean;
         double second = 0, offset = 0, scatter = 0;
+    }
+    if (other != full[0])
+    {
+        // (x - first) * (x - other - residual) is the same shifted
+        // square, with residual = 2 * E[x] - first - other. Round only
+        // after the large terms cancel, including discarded middles.
+        int e = -1074;
+        const residualSum = offsetSum!true(full, n, e, other);
+        const scaled = residualSum / full.length;
+        anchor = binaryScale(other, -meanExponent);
+        residual = binaryScale(scaled, e - meanExponent);
+        static if (error)
+        {
+            pooledAnchor = binaryScale(other, -exponent);
+            pooledResidual = binaryScale(scaled, e - exponent);
+        }
+        // For two retained values, any nonzero gap gives the same ESS.
+        // Its actual magnitude may be too small even for a subnormal.
+        if (binary)
+        {
+            if (residualSum == 0)
+                return double.nan;
+            residual = 1;
+        }
     }
     size_t kept;
     foreach (i, v; full)
@@ -774,9 +892,10 @@ private double sdEstimate(bool error)(double[] full, size_t n, double largest,
         {
             // The population mean of the squares uses all draws. Compute
             // their scatter from the shifted squares without cancellation.
-            const d = binaryScale(v, -exponent) - pooledOrigin;
+            const x = binaryScale(v, -exponent);
+            const d = x - pooledOrigin;
             second += (d - pooledMean) ^^ 2;
-            const shifted = d * (d - 2 * pooledMean);
+            const shifted = d * (x - pooledAnchor - pooledResidual);
             const delta = shifted - offset;
             offset += delta / (i + 1);
             scatter += delta * (shifted - offset);
@@ -784,7 +903,7 @@ private double sdEstimate(bool error)(double[] full, size_t n, double largest,
         if (n % 2 && i % n == half)
             continue;
         const local = binaryScale(v, -retainedExponent) - first;
-        const factor = binaryScale(v, -meanExponent) - origin - 2 * mean;
+        const factor = binaryScale(v, -meanExponent) - anchor - residual;
         full[kept++] = local * factor;
     }
     const ess = measure!true(full[0 .. kept], half, fft);
