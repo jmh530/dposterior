@@ -82,6 +82,10 @@ Rscript tests/reference.R
 
 ## Standard deviation precision
 
+Run `python tests/sd.py --compiler /path/to/dmd` or substitute the path to `ldc2`. The script uses Python 3.10 or newer and its standard library. It compiles a temporary D probe and sends binary64 bit patterns so subnormal inputs survive the round trip.
+
+The 1,238 cases cover ordinary and tied draws, large offsets, nearly symmetric traces, and cancellation across chains and scales. The reference computes squared deviations, autocovariances and lag pairs with integers and rational arithmetic, then uses 90-digit decimal arithmetic for the ESS bound and MCSE. Both D overloads must agree exactly, including where results are undefined. The reference check requires matching NaNs and exact zeros. For finite nonzero results it allows a relative error of 2 × 10⁻¹¹ or two units in the last place, whichever is larger.
+
 The 13-draw ramp in `tests/reference.R` checks the ordinary case against posterior 1.8.1. For the extreme cases in `posterior.diagnostics`, direct fourth powers overflow in double precision. Use the analytic limit instead. When one middle draw M dominates a chain of N observations, the retained squared deviations approach a common constant plus a term proportional to each retained draw. Their ESS approaches the mean ESS of the retained chain. Dividing SD MCSE by |M| gives (N − 2) / (2 N √ESS) in the limit. A second case checks cancellation when two chains have opposite extreme middle draws.
 
 The reverse case uses six alternating draws of +1 and −1 with a tiny middle draw. With pooled mean μ, the retained squared deviations are 1 + μ² − 2μx. Their ESS is exactly the retained mean ESS for every nonzero middle draw, even when μ underflows. For an exactly zero middle the squared deviations are constant and both SD diagnostics are undefined.
