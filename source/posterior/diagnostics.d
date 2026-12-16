@@ -713,13 +713,13 @@ private double offsetSum(bool residual)(const(double)[] full, size_t n,
     @safe pure nothrow @nogc
 {
     int[68] digits;
-    void accumulate(double v) @safe pure nothrow @nogc
+    void accumulate(double v, int shift = 0) @safe pure nothrow @nogc
     {
         if (!v)
             return;
         int e;
         const fraction = frexp(v, e);
-        const bit = e + 1073;
+        const bit = e + 1073 + shift;
         int i = bit / 32;
         double x = binaryScale(fraction, bit % 32 + 1);
         while (x != 0)
@@ -740,33 +740,28 @@ private double offsetSum(bool residual)(const(double)[] full, size_t n,
     }
     static if (residual)
     {
-        // Each occurrence of the first anchor cancels one occurrence
-        // of the other. Avoid digit arithmetic for those pairs.
-        size_t firstCount, otherCount;
+        // Sum 2*x - first - other. Skip both anchors and account for
+        // their net multiplicities below. Shift in the accumulator so
+        // neither doubling a draw nor multiplying an anchor can overflow.
+        long firstWeight = -cast(long)full.length;
+        long otherWeight = firstWeight;
         foreach (v; full)
         {
             if (v == full[0])
-                ++firstCount;
+                firstWeight += 2;
             else if (v == other)
-                ++otherCount;
+                otherWeight += 2;
             else
-            {
-                accumulate(v);
-                accumulate(-full[0]);
-                accumulate(v);
-                accumulate(-other);
-            }
+                accumulate(v, 1);
         }
-        foreach (i; otherCount .. firstCount)
+        void weighted(double v, long weight) @safe pure nothrow @nogc
         {
-            accumulate(full[0]);
-            accumulate(-other);
+            for (int shift = 0; weight; ++shift, weight /= 2)
+                if (weight & 1)
+                    accumulate(weight < 0 ? -v : v, shift);
         }
-        foreach (i; firstCount .. otherCount)
-        {
-            accumulate(other);
-            accumulate(-full[0]);
-        }
+        weighted(full[0], firstWeight);
+        weighted(other, otherWeight);
     }
     else
     {
@@ -813,7 +808,7 @@ private double reflectionAnchor(const(double)[] full, size_t n, int exponent,
         {
             if (other == full[0])
                 other = v;
-            else if (v != other)
+            else
                 binary = false;
         }
         else if (abs(d) <= tolerance)
