@@ -41,6 +41,54 @@ void main()
 }
 ```
 
+## Paired FFT backends
+
+The [FFT driver](fft.py) extends the [persistence benchmark](source/persistence.d) with a separate [worker](fft.d) for each mode. It uses Python 3 and LDC directly so the native and optional configurations can run side by side without changing the DUB project. Run from the repository root with a local dfft checkout. The commands below use PowerShell and Ubuntu WSL and assume logical CPU 2 is available.
+
+```powershell
+$ldc = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'
+$ubuntu = '/home/jhall/dlang/ldc2-1.43.0-linux-x86_64/bin/ldc2'
+& $ldc --version
+wsl -d Ubuntu -- $ubuntu --version
+New-Item -ItemType Directory -Force build/fft | Out-Null
+$process = Get-Process -Id $PID
+$original = $process.ProcessorAffinity
+try {
+    $process.ProcessorAffinity = 4
+    python benchmarks/fft.py $ldc "$HOME/Documents/Github/dfft" > build/fft/windows.csv
+} finally {
+    $process.ProcessorAffinity = $original
+}
+wsl -d Ubuntu -- taskset -c 2 python3 benchmarks/fft.py $ubuntu /mnt/c/Users/ss4jo/Documents/Github/dfft > build/fft/ubuntu.csv
+```
+
+DPosterior `bb53157`, dfft `8f24275`, LDC 1.43.0 (LLVM 22.1.8), Windows x64 and Ubuntu x86-64 under WSL on the same Core Ultra 7 258V. Both builds use `-O3 -mcpu=native -release -enable-inlining -boundscheck=on -i -preview=dip1000`. Only the optional build adds the dfft import path and `--d-version=DPosteriorDfft`, matching the [dfft configuration](../dub.sdl). The native executable also runs the direct reference with `McmcWorkspace(4 * n)`. Both paired backends use `McmcWorkspace(4 * n, n)`.
+
+Each signal resets the persistence study's LCG to 4729. Four chains use the innovations alone, AR(0.99) starting from zero or innovations plus a deterministic trend `10 * i / n + 0.125 * chain` with zero-based indices. Each worker warms up once per case. Twelve matched rounds alternate the two FFT modes and rotate the direct reference through all three positions. Each permutation runs twice. Timing covers one diagnostic including ranking where applicable. Process startup, fixture and workspace construction, pipe traffic and checks are outside the timer.
+
+The summary gives median microseconds and the median of **100 × (1 − dfft time / native time)** across matched rounds. Positive values mean less time with dfft. Raw timings, values, errors and construction bytes go to `build/fft/{win32,linux}/trials.csv`. The table shows percentage savings for bulk, tail, 25th-percentile and mean ESS and MCSE of the mean.
+
+| Host | n | Signal | Bulk | Tail | Q25 | Mean | MCSE |
+| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| Windows | 2,049 | Noise | −7.83 | −3.09 | −4.33 | 0.00 | 0.22 |
+| Windows | 2,049 | AR | 11.37 | 16.30 | 12.06 | 22.03 | 20.32 |
+| Windows | 2,049 | Trend | 12.79 | 14.19 | 12.33 | 22.69 | 19.94 |
+| Windows | 8,192 | Noise | −0.98 | −1.58 | −1.13 | 0.06 | −2.26 |
+| Windows | 8,192 | AR | 5.77 | 9.72 | 5.97 | 15.23 | 13.71 |
+| Windows | 8,192 | Trend | 4.72 | 10.75 | 6.33 | 16.64 | 14.64 |
+| Ubuntu | 2,049 | Noise | 1.61 | −1.16 | 1.22 | 0.21 | 0.00 |
+| Ubuntu | 2,049 | AR | 11.06 | 23.76 | 18.24 | 27.35 | 25.97 |
+| Ubuntu | 2,049 | Trend | 13.64 | 21.33 | 19.42 | 28.14 | 25.31 |
+| Ubuntu | 8,192 | Noise | 0.37 | 0.92 | 4.84 | 0.13 | −1.45 |
+| Ubuntu | 8,192 | AR | 7.10 | 7.80 | 11.15 | 24.04 | 19.47 |
+| Ubuntu | 8,192 | Trend | 8.20 | 13.81 | 11.22 | 17.75 | 17.90 |
+
+For the 8,192-draw trend, median bulk ESS times for direct, native and dfft were 60.05, 5.95 and 5.63 ms on Windows and 96.91, 10.81 and 9.94 ms on Ubuntu. Both FFT paths avoid long direct sums. The additional dfft saving was generally larger for mean ESS, which skips ranking. Independent noise can stop before the lag-64 switch, and halves shorter than 512 always use direct sums. Small differences on noise can reflect scheduling and code layout. These are single-host warm runs with one process per mode. WSL affinity selects a virtual CPU.
+
+Maximum relative error against direct sums was 7.78 × 10⁻¹⁶ or less on both platforms (limit 10⁻¹¹). Each timed result also matched its warmup exactly. This sample cannot bound errors near a lag truncation decision. Construction used 204,800 and 794,624 thread GC bytes for direct workspaces at 2,049 and 8,192 draws respectively. Both FFT configurations used 348,160 and 1,069,056 bytes respectively. All repeated calls used zero additional thread GC bytes. The counter excludes non-GC memory and does not measure peak footprint.
+
+The earlier dfft study used DPosterior `90244ff` diagnostics with draft spectrum blob `3af34d0` and dfft `8f24275`. It reported 13.5–24.0% savings on persistent signals by aggregating ratios of process medians across five runs and five diagnostics. The current per-diagnostic figures pair individual trials and use the committed transforms.
+
 ## Local release candidate measurements
 
 Base 4b75367 with the uncommitted release candidate, Windows 11 x86-64 build 26300, Core Ultra 7 258V, DUB 1.42.0, LDC 1.43.0 release defaults, LLVM 22.1.8, no extra flags. The benchmark modules have SHA-256 prefixes e3ae8a36b7b5 (layouts) and 2e7fc1ef3027 (persistence) with Windows line endings. Released mir-stat 0.3.1, mir-algorithm 3.22.5 and mir-core 1.7.4. Available physical memory exceeded 21 GiB before timing. Payload estimates below exclude process overhead. Peak working set was not measured.
