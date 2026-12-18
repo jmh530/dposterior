@@ -197,7 +197,7 @@ dependency "dposterior:functional" path="../dposterior"
 import posterior : essQuantile, posteriorQuantile;
 import posterior.functional : bindArgs, Unbound;
 
-void main()
+void main() @safe
 {
     auto x = [[1., 2, 3, 4, 5, 6]];
     alias lower = bindArgs!(posteriorQuantile, .25);
@@ -215,6 +215,8 @@ void main()
 ```
 
 By default, the adapter appends bound arguments after the call arguments. Use `Unbound` to mark explicit positions, filled from left to right. Binding a variable reads its current value on each call. Give a runtime expression such as `1 - p` a local name before binding it. Keep the variable and its backing storage alive while using the adapter.
+
+If the target returns a borrowed view or saves a reference, keep the backing storage alive for as long as that reference is used. For example, a view of a local array can be read inside the function, but must not be returned. Use `@safe` with `-preview=dip1000` to check for escaping stack references.
 
 Call arguments are evaluated before entering the adapter, even when the target parameter is `lazy`. For example, `bound(++count)` increments `count` even if the target ignores its argument. Use a direct call when you need D's lazy evaluation semantics.
 

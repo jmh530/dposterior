@@ -20,6 +20,8 @@ jobs:
       - name: Test argument binding without registry access
         run: dub test :functional --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Check argument binding with quantile estimators
+        env:
+          DFLAGS: -preview=dip1000
         run: dub run --root=examples/binding --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Check SD diagnostics against high-precision references
         run: python tests/sd.py --compiler "${{ env.DC }}"
@@ -39,5 +41,5 @@ jobs:
           DFLAGS: -unittest -preview=dip1000 -preview=dip1008
         run: |
           dub test --d-version=PosteriorDIP1008 --skip-registry=all "--compiler=${{ env.DC }}"
-          dub test :functional --skip-registry=all "--compiler=${{ env.DC }}"
+          dub test :functional --d-version=PosteriorDIP1000 --skip-registry=all "--compiler=${{ env.DC }}"
           dub test :mir --d-version=PosteriorDIP1008 "--compiler=${{ env.DC }}"

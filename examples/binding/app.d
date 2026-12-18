@@ -4,7 +4,7 @@ import posterior.functional : bindArgs, Unbound;
 import std.exception : enforce;
 import std.stdio : writefln;
 
-void main()
+void main() @safe
 {
     auto fit = asDraws([
         99., 1, 3, 2, 6, 4, 5, 9, 8, 7, 10, 14, 12, 11, 15, 13, 16,

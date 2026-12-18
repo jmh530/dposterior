@@ -14,7 +14,9 @@ With placeholders, supply one argument per placeholder, from left to right.
 
 An alias to a variable reads that variable at each call. Store a runtime
 expression in a local variable before binding it. The variable and any
-borrowed storage must remain valid while the adapter is used.
+borrowed storage must remain valid while the adapter is used and while
+any result or retained reference still depends on them. Use $(D @safe)
+with $(D -preview=dip1000) to check for escaping stack references.
 
 Call arguments are evaluated before entering the adapter, even if $(D fun)
 declares a $(D lazy) parameter. Pass a callable explicitly when evaluation
@@ -48,27 +50,33 @@ template bindArgs(alias fun, bound...)
     auto ref bindArgs(Args...)(auto ref Args args)
         if (!offsets[$ - 1] || offsets[$ - 1] == Args.length)
     {
-        import core.lifetime : forward;
+        import core.lifetime : move;
+        import std.conv : to;
 
-        static if (!offsets[$ - 1])
-            return fun(forward!args, bound);
-        else
-        {
-            import std.meta : AliasSeq;
-
-            template combine(values...)
+        // core.lifetime.forward captures rvalues in nested functions, hiding
+        // their lifetimes from DIP1000. Keep each move in the call itself.
+        enum arguments = () {
+            string[Args.length] values;
+            static foreach (i; 0 .. Args.length)
             {
-                alias combine = AliasSeq!();
-                static foreach (i, arg; bound)
-                {
-                    static if (__traits(isSame, arg, Unbound))
-                        combine = AliasSeq!(combine, values[(offsets[i])]);
-                    else
-                        combine = AliasSeq!(combine, arg);
-                }
+                values[i] = "args[" ~ i.to!string ~ "]";
+                static if (!__traits(isRef, args[i]) && is(typeof(move(args[i]))))
+                    values[i] = "move(" ~ values[i] ~ ")";
             }
-            return fun(combine!(forward!args));
-        }
+            string result;
+            static if (!offsets[$ - 1])
+                foreach (value; values)
+                    result ~= value ~ ",";
+            static foreach (i, arg; bound)
+            {
+                static if (__traits(isSame, arg, Unbound))
+                    result ~= values[offsets[i]] ~ ",";
+                else
+                    result ~= "bound[" ~ i.to!string ~ "],";
+            }
+            return result;
+        }();
+        return mixin("fun(" ~ arguments ~ ")");
     }
 }
 
@@ -170,6 +178,41 @@ template bindArgs(alias fun, bound...)
     }
     catch (Exception e)
         assert(e is error);
+}
+
+version (PosteriorDIP1000)
+@safe unittest
+{
+    static int[] borrow(return scope int[] data, int index) { return data[index .. $]; }
+    static int[] saved;
+    static void keep(int[] data, int index) { saved = data[index .. $]; }
+
+    static int[] escape(alias get)() @safe
+    {
+        int[2] local;
+        return get(local[]);
+    }
+
+    static void retain(alias store)() @safe
+    {
+        int[2] local;
+        store(local[]);
+    }
+
+    import std.meta : AliasSeq;
+
+    int[2] data = [1, 2];
+    static foreach (get; AliasSeq!(bindArgs!(borrow, 1), bindArgs!(borrow, Unbound, 1)))
+    {
+        static assert(!__traits(compiles, escape!get()));
+        assert(get(data[])[0] == 2);
+        static assert(__traits(compiles, get(new int[2])));
+    }
+    static foreach (store; AliasSeq!(bindArgs!(keep, 1), bindArgs!(keep, Unbound, 1)))
+    {
+        static assert(!__traits(compiles, retain!store()));
+        static assert(__traits(compiles, store(new int[2])));
+    }
 }
 
 @safe unittest
