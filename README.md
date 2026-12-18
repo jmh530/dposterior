@@ -218,7 +218,7 @@ By default, the adapter appends bound arguments after the call arguments. Use `U
 
 Call arguments are evaluated before entering the adapter, even when the target parameter is `lazy`. For example, `bound(++count)` increments `count` even if the target ignores its argument. Use a direct call when you need D's lazy evaluation semantics.
 
-Run `dub test :functional --skip-registry=all` to test the adapter independently.
+Run `dub test :functional --skip-registry=all` to test the adapter independently. Run `dub run --root=examples/binding --skip-registry=all` for a [working example](examples/binding/app.d) that reuses scratch buffers and checks quantiles, ESS and MCSE against direct calls.
 
 ## More
 

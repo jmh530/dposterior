@@ -19,6 +19,8 @@ jobs:
         run: dub test --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Test argument binding without registry access
         run: dub test :functional --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Check argument binding with quantile estimators
+        run: dub run --root=examples/binding --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Check SD diagnostics against high-precision references
         run: python tests/sd.py --compiler "${{ env.DC }}"
       - name: Run the posterior analysis example

@@ -1,0 +1,6 @@
+name "posterior-binding"
+targetPath "../../build"
+targetType "executable"
+sourceFiles "app.d"
+dependency "dposterior" path="../.."
+dependency "dposterior:functional" path="../.."
