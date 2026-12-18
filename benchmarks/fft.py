@@ -34,7 +34,7 @@ def measure(workers, raw, summary):
     raw.writerow(["n", "signal", "metric", "round", "order", "mode", "ns",
                   "value", "relative_error", "setup_gc_bytes"])
     summary.writerow(["n", "signal", "metric", "direct_us", "native_us", "dfft_us",
-                      "dfft_time_saved_pct"])
+                      "dfft_time_saved_pct", "dfft_faster_trials"])
     while True:
         lines = [worker.stdout.readline() for worker in workers.values()]
         if not any(lines):
@@ -62,7 +62,7 @@ def measure(workers, raw, summary):
                               errors[mode], setup[mode]])
             savings.append(100 * (1 - times["dfft"][-1] / times["native"][-1]))
         summary.writerow([*case, *(round(median(times[m]) / 1000, 2) for m in modes),
-                          round(median(savings), 2)])
+                          round(median(savings), 2), sum(s > 0 for s in savings)])
         for worker in workers.values():
             send(worker, "next")
 
