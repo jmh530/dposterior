@@ -17,4 +17,5 @@ void main()
     writeln(a, " ", b);
     assert(a == x.length / 2);
     assert(abs(b / (x.length * log10(double(x.length))) - 1) < 1e-12);
+    assert(abs(relativeEss([x], b) - log10(double(x.length))) < 1e-12);
 }

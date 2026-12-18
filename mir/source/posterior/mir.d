@@ -180,7 +180,10 @@ auto asDraws(Cube)(return scope Cube data, scope const(string)[] names = null,
     assert(fit.all["theta"][0, 0] == 1e90);
     auto other = drawColumn(saved, [2, 9, 3], 1, 2);
     auto w = McmcWorkspace(14);
-    assert(summarizeDraws(view, w) == summarizeDraws(x));
+    const summary = summarizeDraws(view, w);
+    assert(summary == summarizeDraws(x));
+    assert(relativeEss(view, summary.bulk) == summary.bulk / 12);
+    assert(relativeEss(other, summary.tail) == summary.tail / 12);
     assert(summarizeDraws(other, w) == summarizeDraws(x));
     assert(essSd(view) == essSd(x));
     assert(mcseQuantile(view, .5) == mcseQuantile(x, .5));

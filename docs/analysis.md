@@ -116,6 +116,21 @@ The definitions follow [Vehtari et al.](https://doi.org/10.1214/20-BA1221), the 
 - [Quantile MCSE](https://mc-stan.org/posterior/reference/mcse_quantile.html) takes the .1586553 and .8413447 quantiles of Beta(1 + p ESS, 1 + (1−p) ESS) via Phobos. Multiply by N, round the lower position down and the upper up, clamp to one-based sample ranks, and return half the order-statistic gap. This can be zero for discrete draws. Rounding close to an integer can change the selected rank.
 - [E-BFMI](https://arxiv.org/abs/1604.00695) takes one post-warmup energy series of length at least two. It divides the sum of squared successive changes by the sum of squared deviations from the mean. There is no chain split, concatenation or automatic energy-column selection.
 
+### Relative ESS
+
+Pass the same scalar matrix and an existing ESS estimate to `relativeEss`. The helper checks chain lengths without reading the observations. It cannot verify that the estimate came from those draws.
+
+```d
+auto s = summarizeDraws(x, work);
+auto bulkRatio = relativeEss(x, s.bulk);
+auto tailRatio = relativeEss(x, s.tail);
+auto quantileRatio = relativeEss(x, essQuantile(x, .25, work));
+```
+
+The denominator S is the number of draws used in the split-chain autocorrelations. For two chains of seven sampling draws each, S is 12. An ESS of 6 gives a ratio of 0.5. To measure efficiency per saved sampling draw instead, divide by all 14 draws. Both conventions agree for even chain lengths. Use the full draw count when sizing the workspace.
+
+Antithetic draws can give ratios above one. An undefined ESS stays NaN. Keep using the absolute ESS for MCSE calculations.
+
 ## Memory and limits
 
 | Path | Additional numerical payload on 64-bit |

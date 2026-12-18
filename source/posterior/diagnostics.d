@@ -181,6 +181,78 @@ double rhat(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
     assert(rhat(draws.evenChunks(2), McmcWorkspace(12)) > 1);
 }
 
+/++
+Express an existing split-chain ESS per retained draw. Only the chain
+lengths are checked. The observations are not read and no scratch is needed.
+Params:
+    Chains = Chain-by-iteration matrix or collection of indexable series.
+    chains = The same post-warmup chains used for the estimate, with
+        at least six draws each and equal lengths.
+    ess = Positive finite bulk, tail, mean, SD or quantile ESS for chains.
+Returns: ESS divided by the number of draws across all split chains as a
+    double. An odd length excludes one middle draw per chain. The ratio
+    can exceed one for antithetic draws. An invalid shape or a nonpositive
+    or nonfinite estimate gives NaN.
++/
+double relativeEss(Chains)(Chains chains, double ess)
+    if (isChains!Chains)
+{
+    import posterior.draws : drawCount;
+    if (!(ess > 0) || !isFinite(ess))
+        return double.nan;
+    const total = drawCount(chains);
+    if (!total)
+        return double.nan;
+    const n = total / chains.length;
+    if (n < 6)
+        return double.nan;
+    const retained = total - (n % 2) * chains.length;
+    return ess / retained;
+}
+
+///
+@safe pure unittest
+{
+    auto x = [[1., 3, 2, 7, 6, 4, 5], [2., 4, 1, 7, 5, 3, 6]];
+    const bulk = essBulk(x);
+    assert(bulk == 6);
+    assert(relativeEss(x, bulk) == .5); // Twelve of fourteen draws retained.
+}
+
+@safe pure nothrow @nogc unittest
+{
+    double[8][1] x;
+    assert(relativeEss(x[], 4) == .5);
+    assert(relativeEss(x[], 10) == 1.25);
+    assert(isNaN(relativeEss(x[], double.nan)));
+    assert(isNaN(relativeEss(x[], double.infinity)));
+    assert(isNaN(relativeEss(x[], 0)));
+    assert(isNaN(relativeEss(x[], -1)));
+    assert(isNaN(relativeEss(x[0 .. 0], 1)));
+}
+
+@safe pure unittest
+{
+    assert(isNaN(relativeEss([[1., 2, 3, 4, 5]], 2)));
+    assert(isNaN(relativeEss([[1., 2, 3, 4, 5, 6], [1.]], 2)));
+    auto x = [[1., 3, 2, 7, 6, 4, 5]];
+    auto work = McmcWorkspace(7);
+    assert(relativeEss(x, essMean(x, work)) == .5);
+    assert(relativeEss(x, essSd(x, work)) == .5);
+    assert(relativeEss(x, essQuantile(x, .25, work)) == .5);
+}
+
+@safe pure unittest
+{
+    auto x = new double[][](2, 101);
+    foreach (c, row; x)
+        foreach (i, ref v; row)
+            v = i + c;
+    const ess = essMean(x);
+    assert(ess > 0 && ess < 100);
+    assert(relativeEss(x, ess) == ess / 200);
+}
+
 @safe pure nothrow @nogc unittest
 {
     // Neither shape checks nor an undersized workspace should read a draw.
@@ -197,6 +269,14 @@ double rhat(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
 
     auto x = Matrix(65_536, 65_536);
     assert(isNaN(essMean(x, McmcWorkspace.init)));
+    static if (size_t.sizeof == 8)
+    {
+        assert(relativeEss(x, 2_147_483_648.0) == .5);
+        x.width = 65_549;
+        assert(relativeEss(x, 65_536.0 * 65_548 / 4) == .25);
+    }
+    else
+        assert(isNaN(relativeEss(x, 1)));
 }
 
 /++

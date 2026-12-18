@@ -18,6 +18,7 @@ The standalone `dposterior:functional` subpackage provides `bindArgs` for traili
 - Include scaled median absolute deviation in default summaries or request it with `Statistic.mad`. It shares the sorted draws with the median and quantiles.
 - Summarize one quantity or a collection. Compute quantiles, equal-tailed and shortest contiguous intervals, and empirical probabilities. Use `paired` for transformations that preserve chain and iteration alignment.
 - Compute split and rank-normalized R-hat, bulk and tail ESS, ESS and Monte Carlo standard errors for means, standard deviations and quantiles, and per-chain E-BFMI.
+- Use `relativeEss` to express any of the five ESS estimates per draw retained after splitting.
 - Include ties in the corresponding lower or upper tail and use squared deviations for SD diagnostics, following R posterior 1.8.1.
 - Reuse `McmcWorkspace` for repeated analysis and optionally allocate FFT buffers for persistent chains. Batch summaries reject insufficient workspace or mismatched output lengths before writing results.
 - Process two split traces per forward transform in the built-in FFT with no extra workspace. Select the optional `dfft` configuration for further acceleration on persistent chains.

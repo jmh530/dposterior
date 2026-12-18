@@ -61,7 +61,7 @@ Pairing draws from the same chain and iteration cancels the shared baseline. The
 
 | Import | Operations |
 | --- | --- |
-| `posterior.diagnostics` | `splitRhat`, `rhat`, `essBulk`, `essTail`, `essMean`, `essSd`, `essQuantile`, `mcseMean`, `mcseSd`, `mcseQuantile`, per-chain `eBfmi` |
+| `posterior.diagnostics` | `splitRhat`, `rhat`, `essBulk`, `essTail`, `essMean`, `essSd`, `essQuantile`, `relativeEss`, `mcseMean`, `mcseSd`, `mcseQuantile`, per-chain `eBfmi` |
 | `posterior.summary` | `summarizeDraws`, `summarizeParameters`, `Statistic` flags and `Summary` |
 | `posterior.interval` | `posteriorQuantile`, `equalTailed`, `shortestInterval` |
 | `posterior.probability` | `probability!predicate`, `probabilityGreater` |
@@ -77,6 +77,8 @@ The default summary reports the median and a robust measure of spread, the media
 auto robust = summarizeDraws!(Statistic.median | Statistic.mad)(x, work);
 writeln(robust.median, " ", robust.mad);
 ```
+
+Use `relativeEss(effect, summary.bulk)` in the paired example to get bulk ESS per draw retained after splitting. The helper reuses the estimate and excludes one middle draw per odd-length chain. See [relative ESS](docs/analysis.md#relative-ess) for the denominator and interpretation.
 
 ## Borrowing draws
 

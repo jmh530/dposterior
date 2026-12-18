@@ -44,6 +44,8 @@ void main()
     writefln("Mean effect %.2f   MCSE %.3f   90%% interval [%.2f, %.2f]",
         s.mean, s.mcse, bounds[0], bounds[1]);
     writefln("Median effect %.2f   scaled MAD %.2f", s.median, s.mad);
+    writefln("Relative bulk ESS %.3f   relative tail ESS %.3f",
+        relativeEss(effect, s.bulk), relativeEss(effect, s.tail));
     writefln("Probability of an effect above 1    %.3f", probability!(v => v > 1)(effect));
     assert(fit.drawCount == chains * samples);
     assert(s.mean > 1.9 && s.mean < 2.1 && s.sd > 1.4 && s.sd < 1.6);
