@@ -2,7 +2,10 @@
 module posterior.internal.spectrum;
 
 import std.complex : Complex, complex;
-import std.math : cos, sin, PI;
+version (DPosteriorDfft)
+    import dfft : FftComplexPlan, FftStatus;
+else
+    import std.math : cos, sin, PI;
 
 package(posterior) struct Spectrum
 {
@@ -20,7 +23,13 @@ package(posterior) struct Spectrum
         buffer = new Z[n];
         power = new double[n];
         roots = new Z[n / 2];
-        foreach (k, ref z; roots)
+        version (DPosteriorDfft)
+        {
+            // Power-of-two complex transforms need n/2 coefficients and no scratch.
+            if (!Plan.requirements(n).initialize(roots))
+                assert(0, "Invalid dfft coefficient storage");
+        }
+        else foreach (k, ref z; roots)
         {
             const angle = (2 * PI * k) / n;
             z = complex(double(cos(angle)), double(sin(angle)));
@@ -34,8 +43,10 @@ package(posterior) struct Spectrum
         return half <= buffer.length / 2;
     }
 
+    version (DPosteriorDfft)
+        private alias Plan = FftComplexPlan!double;
     // In-place radix two. A single table serves every butterfly width.
-    private void transform()
+    else private void transform()
     {
         import std.algorithm : swap;
         const n = buffer.length;
@@ -68,6 +79,9 @@ package(posterior) struct Spectrum
 
     void compute(const(double)[] x, size_t half)
     {
+        version (DPosteriorDfft)
+            const spec = Plan.requirements(buffer.length);
+
         // Zero padding prevents products across split boundaries.
         power[] = 0;
         for (size_t b = 0; b < x.length; b += 2 * half)
@@ -78,17 +92,32 @@ package(posterior) struct Spectrum
             foreach (i; 0 .. half)
                 buffer[i] = complex(x[b + i], paired ? x[b + half + i] : 0.0);
             buffer[half .. $] = complex(0.0, 0.0);
-            transform();
+            version (DPosteriorDfft)
+            {
+                if (spec.tryFftInto(roots, buffer, buffer, null) != FftStatus.success)
+                    assert(0, "Invalid dfft forward transform");
+            }
+            else transform();
             foreach (i, z; buffer)
                 power[i] += z.re * z.re + z.im * z.im;
         }
         foreach (i, p; power)
             buffer[i] = complex(p, 0.0);
-        // The power spectrum is real but need not be even. Reversing
-        // the transform sign conjugates the result, preserving its real part.
-        transform();
-        foreach (i; 0 .. half)
-            power[i] = buffer[i].re / buffer.length / x.length;
+        version (DPosteriorDfft)
+        {
+            if (spec.tryIfftInto(roots, buffer, buffer, null) != FftStatus.success)
+                assert(0, "Invalid dfft inverse transform");
+            foreach (i; 0 .. half)
+                power[i] = buffer[i].re / x.length;
+        }
+        else
+        {
+            // The power spectrum is real but need not be even. Reversing
+            // the transform sign conjugates the result, preserving its real part.
+            transform();
+            foreach (i; 0 .. half)
+                power[i] = buffer[i].re / buffer.length / x.length;
+        }
     }
 
     double lag(size_t k) const

@@ -7,3 +7,10 @@ targetType "library"
 targetPath "build"
 subPackage "mir"
 subPackage "functional"
+
+configuration "library" {
+}
+configuration "dfft" {
+    dependency "dfft" version="*" optional=true
+    versions "DPosteriorDfft"
+}

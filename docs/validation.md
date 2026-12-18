@@ -72,6 +72,19 @@ done
 Rscript tests/reference.R
 ```
 
+## Paired FFT checks
+
+The default core suite checks every lag for one, two and three traces. It compares bulk, tail, quantile, mean and SD ESS and quantile, mean and SD MCSE with direct sums. Reusing workspaces across one and three chains at 1,024 and 1,027 iterations exercises padding, the omitted middle draw and the fallback for undersized FFT storage.
+
+To run the same suite with the sibling dfft checkout, use the following DMD command from the repository root. The [consumer example](../examples/dfft/dub.sdl) separately checks DUB configuration selection.
+
+```powershell
+& $d -unittest -main -i -Isource "-I../dfft/source" -version=DPosteriorDfft -preview=dip1000 -of=build/paired.exe -run source/posterior/package.d
+dub run --root=examples/dfft --build=release --skip-registry=all --compiler="$l"
+```
+
+Windows and Ubuntu WSL passed the core and Mir checks with both backends on DMD 2.114.0 and LDC 1.43.0. In isolated Windows consumers, DMD coverage showed that the built-in transform ran both without dfft and with dfft present but unselected. Explicit selection ran 44 dfft forward transforms and 11 inverses across the consumer checks. A Windows LDC probe with four chains of 2,049 draws recorded 348,160 thread GC bytes at workspace construction and zero additional bytes in three repeated evaluations for each backend.
+
 ## Numerical evidence
 
 - R 4.3.3 with posterior 1.8.1 regenerated the nine original matrices. Inputs use modular arithmetic, explicit shifts, scale changes, ramps, ties and constants. The matrix in R is transposed relative to the D indexing convention. On both Windows compilers the worst absolute difference divided by max(1, absolute reference) was 1.7512880154100908e−15 across 51 finite values. The other three agreed on NaN or positive infinity. The regression bound of 2e−12 allows accumulated rounding across hundreds of terms and R's FFT. No general error bound near a truncation change is implied.

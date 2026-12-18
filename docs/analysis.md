@@ -124,4 +124,12 @@ The definitions follow [Vehtari et al.](https://doi.org/10.1214/20-BA1221), the 
 
 FFT storage comprises P complex values, P real powers and P/2 complex roots. It is initialized once at construction. Too little FFT space falls back to direct sums. Insufficient ordinary workspace yields NaN for affected calls. Copies share buffers and retain no fit. Use one workspace per concurrent evaluation. Output and scratch must be disjoint from each other and the inputs. The estimates exclude GC overhead, stack and any allocations by user accessors, closures or predicates.
 
+### FFT backends
+
+The [optional dfft configuration](../README.md#optional-dfft-backend) uses the same storage and switching rule as the built-in transform. If the lag sequence reaches 64 and each half has at least 512 draws, a sufficiently large workspace enables the FFT. Splitting, centering, ranking, lag selection and rechecking near-zero pairs remain in dposterior.
+
+Both backends pack two centered traces into the real and imaginary parts of one complex input and zero-pad to prevent wraparound. An unpaired trace gets a zero imaginary part. The real part of the complex autocorrelation sums the two separate autocorrelations because the cross terms are imaginary. Both backends accumulate squared magnitudes in natural bin order and transform the resulting real spectrum once. Either transform sign gives the same real part. The built-in transform requires division by the FFT length, while dfft normalizes its inverse. Both then divide by the retained draw count.
+
+In a four-chain AR(1) benchmark with coefficient 0.99, pairing reduced median diagnostic time by 12–25% with the built-in FFT. Switching from paired built-in transforms to paired dfft saved another 15–24%. The study used LDC 1.43.0 on Windows and Ubuntu WSL on one machine, with 2,049 and 8,192 draws per chain. It compared bulk, tail, quantile and mean ESS and mean MCSE with initialized workspaces. Independent noise usually stopped before the FFT switch and saw no consistent benefit.
+
 Calculations target double. Floats promote, large integers may lose distinctions beyond 53 bits, and extra precision from real is not promised. Convert other numeric types explicitly if needed. Rescaling protects common extreme magnitudes, including underflow of squares. Widely differing scales in the same trace can still lose small contributions. Unrepresentable results can overflow, and rounding near zero lag pairs may alter ESS truncation. No finite-sample guarantee follows from a small MCSE or R-hat near one.

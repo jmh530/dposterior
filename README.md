@@ -145,6 +145,22 @@ auto standardError = mcseSd(traces, work);
 
 This example assumes at least one chain. For a single estimate, `mcseSd(traces)` allocates its own scratch space.
 
+### Optional dfft backend
+
+The built-in FFT processes two split traces per forward transform. For long, persistent chains, [dfft can further reduce ESS and MCSE computation time](docs/analysis.md#fft-backends). This configuration requires the unreleased two-plan API in the sibling dfft checkout (tested at `8f24275`). With the application, dposterior and dfft in adjacent directories, use the following in the application's `dub.sdl`.
+
+```sdl
+dependency "dposterior" path="../dposterior"
+dependency "dfft" path="../dfft"
+subConfiguration "dposterior" "dfft"
+```
+
+Keep the direct `dposterior` dependency even when using `dposterior:mir` so DUB applies the configuration. Adding dfft alone leaves the built-in FFT selected.
+
+Pass `McmcWorkspace(totalDraws, iterationsPerChain)` to the usual diagnostics or summaries. Both backends start with direct lag sums and switch to an FFT only for sufficiently long lag sequences. The one-argument workspace always uses direct sums. The default build uses its own FFT and needs no dfft checkout.
+
+Run `dub run --root=examples/dfft --build=release --skip-registry=all` to [compare the results with direct sums](examples/dfft/app.d).
+
 ### Optional Mir adapter
 
 If you already have a two-dimensional Mir slice, pass it directly. To use named collections with a three-dimensional ndslice, select the following dependency, which also brings in the core. Run `dub run --root=examples/mir` to try it.

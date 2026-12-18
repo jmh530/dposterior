@@ -1,0 +1,7 @@
+name "posterior-dfft"
+targetType "executable"
+targetPath "../../build"
+sourceFiles "app.d"
+dependency "dposterior" path="../.."
+dependency "dfft" path="../../../dfft"
+subConfiguration "dposterior" "dfft"

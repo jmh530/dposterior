@@ -54,7 +54,8 @@ struct McmcWorkspace
     Params:
         draws = Capacity in observations across all chains, including odd middle draws.
         fftIterations = Optional maximum iterations per chain for FFT acceleration,
-            at most draws. Zero (default) keeps direct summation. The FFT processes two
+            at most draws. Zero (default) keeps direct summation. Both the
+            built-in FFT and the optional dfft configuration process two
             split traces per forward transform. Short lag sequences and
             traces that do not fit the FFT buffers use direct sums.
     Returns: GC storage for draws observations and optional reusable FFT buffers.
