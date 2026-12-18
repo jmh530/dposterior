@@ -129,7 +129,7 @@ package enum isChains(T) = __traits(compiles, (T x) {
     double y = x[0][0];
 });
 
-private enum Estimate { split, modern, bulk, tail, mean, mcse, quantile, quantileError, sd, sdError }
+private enum Estimate { split, modern, bulk, tail, mean, mcse, quantile, quantileError, local, sd, sdError }
 
 /++
 Compute classical split R-hat.
@@ -188,7 +188,7 @@ Params:
     Chains = Chain-by-iteration matrix or collection of indexable series.
     chains = The same post-warmup chains used for the estimate, with
         at least six draws each and equal lengths.
-    ess = Positive finite bulk, tail, mean, SD or quantile ESS for chains.
+    ess = Positive finite bulk, tail, mean, SD, quantile or local ESS for chains.
 Returns: ESS divided by the number of draws across all split chains as a
     double. An odd length excludes one middle draw per chain. The ratio
     can exceed one for antithetic draws. An invalid shape or a nonpositive
@@ -446,6 +446,80 @@ double mcseQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work w
 }
 
 /++
+Estimate split ESS for the probability of visiting a quantile interval.
+Use pooled type 7 quantiles of all draws, including odd middle draws.
+Count values above the lower cutoff and at or below the upper cutoff.
+Compare observed values directly to avoid rounding interpolated cutoffs.
+When lower is zero, include the sample minimum as well.
+Params:
+    Chains = Chain-by-iteration matrix or collection of indexable series.
+    chains = Borrowed equal-length post-warmup chains, at least six draws each.
+    lower = Lower quantile probability, at least zero and strictly below upper.
+    upper = Upper quantile probability, strictly above lower and at most one.
+    Work = McmcWorkspace or typeof(null) by default.
+    work = Scratch for all observations. Null allocates temporary GC storage.
+Returns: Effective sample size of the interval indicator as a double.
+    Invalid inputs, insufficient workspace or a constant retained indicator
+    give NaN. In particular, the full interval from zero to one gives NaN.
++/
+double essLocal(Chains, Work = typeof(null))(Chains chains, double lower, double upper,
+    Work work = Work.init)
+    if (isChains!Chains && (is(Work == McmcWorkspace) || is(Work == typeof(null))))
+{
+    if (!(0 <= lower && lower < upper && upper <= 1))
+        return double.nan;
+    return estimate!(Estimate.local)(chains, work, lower, upper);
+}
+
+///
+@safe pure unittest
+{
+    auto x = [[1., 3, 2, 6, 4, 5], [2., 4, 1, 5, 3, 7]];
+    auto work = McmcWorkspace(12);
+    const secondQuartile = essLocal(x, .25, .5, work);
+    assert(secondQuartile == 6);
+    assert(relativeEss(x, secondQuartile) == .5);
+}
+
+@safe pure unittest
+{
+    auto x = [[0., 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3]];
+    auto work = McmcWorkspace(12);
+    // Ties at zero and one belong to the first and second bins respectively.
+    assert(essLocal(x, 0, .2, work) == essMean([[1., 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]]));
+    assert(essLocal(x, .2, .4, work) == essMean([[0., 0, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0]]));
+    assert(essLocal(x, .4, 1) == essMean([[0., 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1]]));
+    assert(isNaN(essLocal(x, .1, .15)));
+    assert(isNaN(essLocal(x, 0, 1)));
+    assert(isNaN(essLocal(x, .25, .5, McmcWorkspace(11))));
+    foreach (p; [-.1, .5, 1.1, double.nan])
+    {
+        assert(isNaN(essLocal(x, p, .5)));
+        assert(isNaN(essLocal(x, .5, p)));
+    }
+    assert(isNaN(essLocal([[1., 2, 3, 4, 5]], .25, .5)));
+    assert(isNaN(essLocal([x[0], x[0][1 .. $]], .25, .5)));
+    assert(isNaN(essLocal([[0., 1, 2, double.nan, 3, 4, 5]], .25, .5)));
+    // Only the middle draw is above the pooled 90th percentile.
+    assert(isNaN(essLocal([[0., 1, 2, 100, 3, 4, 5]], .9, 1)));
+}
+
+@safe pure unittest
+{
+    auto x = [[0., 1, 2, 3, 4, 5]];
+    assert(essLocal(x, .25, .4) == 3);
+    assert(isNaN(essLocal(x, .2, .35)));
+    // The draws remain distinct, but both fractional cutoffs can round up.
+    x[0][] += 0x1p52;
+    assert(essLocal(x, .25, .4) == 3);
+    assert(isNaN(essLocal(x, .2, .35)));
+
+    // Interpolation between adjacent doubles can round below the minimum.
+    auto y = [[1.5, 1.5 + double.epsilon, 2., 3., 4., 5.]];
+    assert(essLocal(y, 0, .002) == 3);
+}
+
+/++
 Estimate ESS of squared deviations from the full pooled mean.
 Params:
     Chains = Indexable collection of indexable series.
@@ -646,12 +720,12 @@ private bool constantSquares(const(double)[] x) @safe pure nothrow @nogc
 }
 
 private double estimate(Estimate which, Chains, Work)(Chains chains, Work supplied,
-    double p = 0)
+    double p = 0, double upper = 1)
 {
     enum ranked = which == Estimate.modern || which == Estimate.bulk;
     enum quant = which == Estimate.quantile || which == Estimate.quantileError;
     enum squared = which == Estimate.sd || which == Estimate.sdError;
-    enum ordered = ranked || which == Estimate.tail || quant;
+    enum ordered = ranked || which == Estimate.tail || quant || which == Estimate.local;
     static if (quant)
         if (!(p > 0 && p < 1))
             return double.nan;
@@ -738,6 +812,18 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
     }
     else static if (which == Estimate.tail)
         return tailEss(items, values, half, work.spectrum);
+    else static if (which == Estimate.local)
+    {
+        // No draw lies strictly between adjacent order statistics. The lower
+        // neighbor gives the same inclusive comparison as the exact quantile.
+        const last = items.length - 1;
+        const lo = p == 0 ? -double.infinity : items[cast(size_t)(p * last)].value;
+        const hi = items[cast(size_t)(upper * last)].value;
+        foreach (item; items)
+            if (item.index != size_t.max)
+                values[item.index] = lo < item.value && item.value <= hi ? 1 : 0;
+        return measure!true(values, half, work.spectrum);
+    }
     else static if (quant)
     {
         const ess = indicatorEss(items, values, half, p, work.spectrum);
@@ -1413,12 +1499,14 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
     assert(abs(mcseSd(x, w) - 0.745160622648769) < 1e-13);
     assert(abs(essQuantile(x, .25, w) - 519.4781904512382) < 1e-10);
     assert(abs(essQuantile(x, .95, w) - 375.42606981891) < 1e-10);
+    assert(abs(essLocal(x, .25, .5, w) - 359.64559140578802) < 1e-10);
     foreach (p; [.05, .25, .5, .95])
         assert(mcseQuantile(x, p, w) == (p == .05 || p == .95 ? 1.5 : 2.5));
     // The odd-length R fixture centers before discarding middle draws.
     foreach (c, ref row; x)
         row ~= (100 * 100 + 17 * 100 + 31 * c + 100 * c) % 101 - 50.0;
     assert(abs(essSd(x) - 291.0462479003459) < 1e-10);
+    assert(abs(essLocal(x, .05, .95) - 266.18712609770802) < 1e-10);
     assert(abs(mcseSd(x) - 0.7432653738990196) < 1e-13);
     assert(isNaN(essQuantile(x, 0)));
     assert(isNaN(mcseQuantile(x, double.nan)));
@@ -1473,12 +1561,12 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
 @safe pure unittest
 {
     // Reuse padded FFT storage across different split lengths and chain counts.
-    static double[8] estimates(const double[][] x, McmcWorkspace work)
+    static double[9] estimates(const double[][] x, McmcWorkspace work)
         @safe pure nothrow @nogc
     {
         return [essBulk(x, work), essTail(x, work), essQuantile(x, .25, work),
             essMean(x, work), essSd(x, work), mcseQuantile(x, .25, work),
-            mcseMean(x, work), mcseSd(x, work)];
+            mcseMean(x, work), mcseSd(x, work), essLocal(x, .25, .5, work)];
     }
 
     auto fast = McmcWorkspace(3 * 1027, 1027);

@@ -116,6 +116,21 @@ The definitions follow [Vehtari et al.](https://doi.org/10.1214/20-BA1221), the 
 - [Quantile MCSE](https://mc-stan.org/posterior/reference/mcse_quantile.html) takes the .1586553 and .8413447 quantiles of Beta(1 + p ESS, 1 + (1−p) ESS) via Phobos. Multiply by N, round the lower position down and the upper up, clamp to one-based sample ranks, and return half the order-statistic gap. This can be zero for discrete draws. Rounding close to an integer can change the selected rank.
 - [E-BFMI](https://arxiv.org/abs/1604.00695) takes one post-warmup energy series of length at least two. It divides the sum of squared successive changes by the sum of squared deviations from the mean. There is no chain split, concatenation or automatic energy-column selection.
 
+### Local ESS
+
+Local ESS measures how efficiently chains estimate the probability of visiting a region of the posterior. Following [Vehtari et al., section 4.3](https://doi.org/10.1214/20-BA1221), form a binary series in the original draw order for each chain. Each draw contributes one inside the region and zero outside. Compute split ESS of these series with the same lag and truncation rules as mean ESS.
+
+```d
+auto secondQuartile = essLocal(x, .25, .5, work);
+auto efficiency = relativeEss(x, secondQuartile);
+```
+
+Pass probabilities satisfying `0 <= lower < upper <= 1`. Both cutoffs are pooled type 7 quantiles computed before splitting. The interval excludes its lower cutoff and includes its upper cutoff. At probability zero, dposterior includes the sample minimum so adjacent intervals cover every draw exactly once. All ties at a shared boundary go to the lower interval. On discrete data, realized interval probabilities can differ substantially from the requested widths.
+
+When a type 7 cutoff falls between two consecutive sorted draws, comparing against the smaller draw gives the same membership as the exact cutoff. `essLocal` uses that draw directly so rounding an interpolated quantile cannot move a draw across the boundary.
+
+An empty interval, the full range or any other constant indicator after splitting gives NaN. For example, if only a discarded middle draw visits the region, the retained series contains only zeros. Each call sorts the pooled draws once and reuses the supplied workspace, including optional FFT buffers.
+
 ### Relative ESS
 
 Pass the same scalar matrix and an existing ESS estimate to `relativeEss`. The helper checks chain lengths without reading the observations. It cannot verify that the estimate came from those draws.

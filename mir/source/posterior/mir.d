@@ -186,6 +186,7 @@ auto asDraws(Cube)(return scope Cube data, scope const(string)[] names = null,
     assert(relativeEss(other, summary.tail) == summary.tail / 12);
     assert(summarizeDraws(other, w) == summarizeDraws(x));
     assert(essSd(view) == essSd(x));
+    assert(essLocal(view, .25, .5, w) == essLocal(x, .25, .5));
     assert(mcseQuantile(view, .5) == mcseQuantile(x, .5));
     assert(probabilityGreater(view, other) == 0);
     assert(shortestInterval(view) == shortestInterval(x));

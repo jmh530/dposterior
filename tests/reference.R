@@ -20,6 +20,15 @@ check(outer(1:100,0:3,"+"))
 check(cbind(rep(1,101), x[,2:4]))
 check(matrix(rep(1:4, each=20), ncol=4))
 
+# Local ESS from explicit interval indicators, with cutoffs before splitting.
+local_ess <- function(z, lower, upper) {
+  q <- quantile(z, c(lower, upper), type=7)
+  inside <- (lower == 0 | z > q[1]) & z <= q[2]
+  ess_mean(1 * inside)
+}
+stopifnot(abs(local_ess(fixture(100), .25, .5) - 359.64559140578802) < 1e-10,
+          abs(local_ess(x, .05, .95) - 266.18712609770802) < 1e-10)
+
 for (z in list(x, fixture(100), outer(1:100,0:3,"+"))) {
   print(c(ess_sd(z), mcse_sd(z), ess_quantile(z, c(.05,.25,.5,.95)),
           mcse_quantile(z, c(.05,.25,.5,.95))), digits=17)
