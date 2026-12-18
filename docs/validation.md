@@ -89,6 +89,31 @@ dub run --root=examples/dfft --build=release --skip-registry=all --compiler="$l"
 
 Windows and Ubuntu WSL passed the core and Mir checks with both backends on DMD 2.114.0 and LDC 1.43.0. In isolated Windows consumers, DMD coverage showed that the built-in transform ran both without dfft and with dfft present but unselected. Explicit selection ran 44 dfft forward transforms and 11 inverses across the consumer checks. A Windows LDC probe with four chains of 2,049 draws recorded 348,160 thread GC bytes at workspace construction and zero additional bytes in three repeated evaluations for each backend.
 
+### Borrowed CmdStanD columns with both backends
+
+Run [the optional consumer](../tests/fft_fit.py) from the DPosterior root with Python 3 and paths to the two checkouts. These commands use PowerShell and Ubuntu WSL on the same host. Change the checkout roots for other layouts.
+
+```powershell
+$repos = "$HOME/Documents/Github"
+$linux = '/mnt/c/Users/ss4jo/Documents/Github'
+$ldc = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'
+$ubuntu = '/home/jhall/dlang/ldc2-1.43.0-linux-x86_64/bin/ldc2'
+python tests/fft_fit.py $ldc "$repos/cmdstand" "$repos/dfft"
+wsl -d Ubuntu -- python3 tests/fft_fit.py $ubuntu "$linux/cmdstand" "$linux/dfft"
+```
+
+DPosterior `bb53157`, CmdStanD `d279c4b` and dfft `8f24275` passed on Windows x64 and Ubuntu WSL with LDC 1.43.0 (LLVM 22.1.8). Each build uses `-i -preview=dip1000 -cov` in a fresh directory under `build/fft`. Only the second adds the dfft import path and `--d-version=DPosteriorDfft`. The runner checks positive line hits in `internal/spectrum.d` for the native transform or both dfft calls across the run. It depends on the call-site spellings and LDC listing format. The [DUB example](../examples/dfft/dub.sdl) covers package selection separately.
+
+[The probe](../tests/fft_fit.d) calls `readSampleFit` and passes `fit.variable("theta").series` directly to diagnostics. It checks identity with each chain's sampling column, phase lengths and values at the warmup boundary of the thinned Bernoulli fixture. Synthetic ramps retain two negative warmup sentinels per chain. The probe checks every sampling value and the pooled sampling mean after analysis.
+
+| Input | Chains | Saved warmup per chain | Sampling rows per chain | Bulk ESS |
+| --- | ---: | ---: | ---: | ---: |
+| `bernoulli-2.39.0.csv`, thin 2 | 1 | 50 | 16 | 14.68307335 |
+| Ramp | 4 | 2 | 2,048 | 6.09200028 |
+| Ramp | 4 | 2 | 2,049 | 6.09199345 |
+
+With direct and FFT-enabled workspaces, `summarizeDraws` agreed exactly on mean, SD and R-hat. Bulk and tail ESS, `essMean` and `mcseMean` agreed within relative tolerance 1e−11. The comparison compiles under `@safe pure nothrow @nogc`. Parsing and workspace setup allocate separately. This checks saved CSV consumption without running a sampler. The direct reference shares DPosterior's estimators. See [paired timings](../benchmarks/README.md#paired-fft-backends) for optimized runs without coverage.
+
 ## Numerical evidence
 
 - R 4.3.3 with posterior 1.8.1 regenerated the nine original matrices. Inputs use modular arithmetic, explicit shifts, scale changes, ramps, ties and constants. The matrix in R is transposed relative to the D indexing convention. On both Windows compilers the worst absolute difference divided by max(1, absolute reference) was 1.7512880154100908e−15 across 51 finite values. The other three agreed on NaN or positive infinity. The regression bound of 2e−12 allows accumulated rounding across hundreds of terms and R's FFT. No general error bound near a truncation change is implied.
