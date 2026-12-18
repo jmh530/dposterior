@@ -68,15 +68,16 @@ package size_t drawCount(C)(C x)
 {
     static if (isChains!C)
     {
-        if (!x.length)
+        const size_t m = x.length;
+        if (!m)
             return 0;
-        const n = x[0].length;
-        if (!n || n > size_t.max / x.length)
+        const size_t n = x[0].length;
+        if (!n || n > size_t.max / m)
             return 0;
         foreach (i; 1 .. x.length)
             if (x[i].length != n)
                 return 0;
-        return n * x.length;
+        return n * m;
     }
     else
         return x.length;

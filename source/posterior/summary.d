@@ -184,7 +184,7 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
             const double v = row[i];
             if (!isFinite(v))
                 return Summary.init;
-            const k = c * n + i;
+            const k = size_t(c) * n + i;
             static if (stats & Statistic.moments)
                 moments.add(v, k + 1);
             if (needOrder)

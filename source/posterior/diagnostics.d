@@ -181,6 +181,24 @@ double rhat(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
     assert(rhat(draws.evenChunks(2), McmcWorkspace(12)) > 1);
 }
 
+@safe pure nothrow @nogc unittest
+{
+    // Neither shape checks nor an undersized workspace should read a draw.
+    static struct Row
+    {
+        uint length;
+        double opIndex(uint i) const { assert(0); }
+    }
+    static struct Matrix
+    {
+        uint length, width;
+        Row opIndex(uint c) const { return Row(width); }
+    }
+
+    auto x = Matrix(65_536, 65_536);
+    assert(isNaN(essMean(x, McmcWorkspace.init)));
+}
+
 /++
 Estimate bulk effective sample size using pooled average ranks and normal scores.
 Params:
@@ -558,10 +576,10 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
         if (!(p > 0 && p < 1))
             return double.nan;
     enum effective = which != Estimate.split && which != Estimate.modern;
-    const m = chains.length;
+    const size_t m = chains.length;
     if (!m)
         return double.nan;
-    const n = chains[0].length;
+    const size_t n = chains[0].length;
     const half = n / 2;
     if (half < (effective ? 3 : 2) || n > size_t.max / m)
         return double.nan;
@@ -587,12 +605,14 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
         double retainedMax = 0;
     static if (!ordered)
         double largest = 0;
-    foreach (c; 0 .. m)
+    // Keep the input's index types while computing flat offsets in size_t.
+    foreach (c; 0 .. chains.length)
     {
         auto chain = chains[c];
-        if (chain.length != n)
+        const length = chain.length;
+        if (length != n)
             return double.nan;
-        foreach (i; 0 .. n)
+        foreach (i; 0 .. length)
         {
             const double x = chain[i];
             if (!isFinite(x))
