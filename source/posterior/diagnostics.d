@@ -1346,6 +1346,32 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
 
 @safe pure unittest
 {
+    // A direct-only implementation would also pass the numerical comparisons
+    // below. Check that a persistent chain actually populates the FFT buffer.
+    auto row = new double[1024];
+    foreach (i, ref v; row)
+        v = i;
+    auto chains = [row];
+    auto fast = McmcWorkspace(row.length, row.length);
+    auto small = McmcWorkspace(row.length, 256);
+    enum lag = 64;
+
+    // Fresh double buffers contain NaNs. Neither a short split nor an
+    // undersized FFT buffer should trigger the transform.
+    assert(isFinite(essMean([row[0 .. 1022]], fast)));
+    assert(isNaN(fast.spectrum.lag(lag)));
+    const direct = essMean(chains, small);
+    assert(isNaN(small.spectrum.lag(lag)));
+
+    const accelerated = essMean(chains, fast);
+    assert(abs(accelerated - direct) < 1e-11);
+    // essMean leaves the centered split traces in the numerical workspace.
+    const expected = autocovariance(fast.values, row.length / 2, lag);
+    assert(abs(fast.spectrum.lag(lag) - expected) < 1e-12 * abs(expected));
+}
+
+@safe pure unittest
+{
     // Reuse padded FFT storage across different split lengths and chain counts.
     static double[8] estimates(const double[][] x, McmcWorkspace work)
         @safe pure nothrow @nogc

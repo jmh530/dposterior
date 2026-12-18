@@ -74,6 +74,8 @@ Rscript tests/reference.R
 
 ## Paired FFT checks
 
+The core tests check that a persistent chain with 512 draws per half writes the expected autocovariance at lag 64 into the FFT workspace. A 511-draw half or an undersized FFT buffer must leave the fresh lag slot untouched. This catches a disabled FFT switch even if the diagnostic estimates still agree.
+
 The default core suite checks every lag for one, two and three traces. It compares bulk, tail, quantile, mean and SD ESS and quantile, mean and SD MCSE with direct sums. Reusing workspaces across one and three chains at 1,024 and 1,027 iterations exercises padding, the omitted middle draw and the fallback for undersized FFT storage.
 
 To run the same suite with the sibling dfft checkout, use the following DMD command from the repository root. The [consumer example](../examples/dfft/dub.sdl) separately checks DUB configuration selection.
