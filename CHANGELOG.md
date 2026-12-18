@@ -4,6 +4,8 @@
 
 Initial release of dposterior, a D library for analyzing posterior draws. The core depends only on Phobos. The optional `dposterior:mir` package adds Mir ndslice support.
 
+The standalone `dposterior:functional` subpackage provides `bindArgs` for trailing arguments and `Unbound` for explicit argument positions.
+
 ### Working with draws
 
 - Analyze chain-by-iteration arrays, strided columns and separate chain buffers without copying observations.

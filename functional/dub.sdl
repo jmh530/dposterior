@@ -1,0 +1,7 @@
+name "functional"
+homepage "https://github.com/jmh530/dposterior"
+authors "John Michael Hall (maintainer)"
+description "Bind arguments to D callables without erasing their types"
+license "Apache-2.0"
+targetType "library"
+targetPath "../build"
