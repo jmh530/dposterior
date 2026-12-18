@@ -87,7 +87,7 @@ private struct Flat(C)
     C chains;
     size_t length;
 
-    double opIndex(size_t i)
+    double opIndex(this R)(size_t i)
     {
         assert(i < length);
         const n = chains[0].length;
@@ -123,7 +123,7 @@ private struct PairSeries(alias fun, A, B)
     B b;
     size_t length;
 
-    double opIndex(size_t i)
+    double opIndex(this R)(size_t i)
     {
         assert(i < length);
         return fun(double(a[i]), double(b[i]));
@@ -136,7 +136,7 @@ private struct PairMatrix(alias fun, A, B)
     B b;
     size_t length;
 
-    auto opIndex(size_t c) return scope
+    auto opIndex(this R)(size_t c) return scope
     {
         assert(c < length);
         return PairSeries!(fun, typeof(a[c]), typeof(b[c]))(a[c], b[c], a[c].length);
@@ -172,4 +172,19 @@ auto paired(alias fun, A, B)(return scope A a, return scope B b)
     auto d = paired!((x, y) => x - y)(a, b);
     assert(d[1][0] == -2 && d[0][1] == 3);
     assert(!paired!((x, y) => x / y)(a, b[0 .. 1]).length);
+}
+
+@safe pure unittest
+{
+    import posterior.interval : posteriorQuantile;
+    import posterior.summary : summarizeDraws;
+
+    auto a = [[1., 4], [3., 5]];
+    auto b = [[0., 1], [5., 4]];
+    const delta = paired!((x, y) => x - y)(a, b);
+    const row = delta[0];
+    const flat = pooled(delta);
+    assert(row[1] == 3 && flat[2] == -2);
+    assert(summarizeDraws(delta).mean == .75);
+    assert(posteriorQuantile(flat, .5) == 1);
 }

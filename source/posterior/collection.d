@@ -353,7 +353,7 @@ private struct JoinedRow(R)
     R warm, sample;
     size_t length;
 
-    double opIndex(size_t i)
+    double opIndex(this R)(size_t i)
     {
         assert(i < length);
         return i < warm.length ? warm[i] : sample[i - warm.length];
@@ -365,7 +365,7 @@ private struct Joined(M)
     M warm, sample;
     size_t length;
 
-    auto opIndex(size_t c) return scope
+    auto opIndex(this R)(size_t c) return scope
     {
         assert(c < length);
         return JoinedRow!(typeof(sample[c]))(warm[c], sample[c], warm[c].length + sample[c].length);
@@ -447,4 +447,8 @@ auto fromPhases(M)(return scope M[] sampling, return scope M[] warmup,
     const separate = fromPhases([[[1., 2]]], [[[99.]]], ["x"]);
     assert(separate.warmup[0][0][0] == 99);
     assert(separate.all["x"][0][2] == 2);
+    const joined = separate.all["x"];
+    const row = joined[0];
+    assert(row[0] == 99 && row[1] == 1);
+    assert(summarizeDraws(joined).mean == 34);
 }
