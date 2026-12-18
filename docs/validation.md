@@ -76,6 +76,8 @@ Rscript tests/reference.R
 
 The core tests check that a persistent chain with 512 draws per half writes the expected autocovariance at lag 64 into the FFT workspace. A 511-draw half or an undersized FFT buffer must leave the fresh lag slot untouched. This catches a disabled FFT switch even if the diagnostic estimates still agree.
 
+The optional `dfft` CI job runs the release consumer and core tests on both platforms and compilers. It is skipped until the GitHub Actions repository variable `DFFT_REPOSITORY` names a public `owner/repository` containing the pinned dfft commit `8f242757fbf835f893d56fc4b295ea3538fd7dcf`. The default jobs need no dfft checkout. Revisit the pin and the development dependency range when the two-plan API is released.
+
 The default core suite checks every lag for one, two and three traces. It compares bulk, tail, quantile, mean and SD ESS and quantile, mean and SD MCSE with direct sums. Reusing workspaces across one and three chains at 1,024 and 1,027 iterations exercises padding, the omitted middle draw and the fallback for undersized FFT storage.
 
 To run the same suite with the sibling dfft checkout, use the following DMD command from the repository root. The [consumer example](../examples/dfft/dub.sdl) separately checks DUB configuration selection.

@@ -43,3 +43,34 @@ jobs:
           dub test --d-version=PosteriorDIP1008 --skip-registry=all "--compiler=${{ env.DC }}"
           dub test :functional --d-version=PosteriorDIP1000 --skip-registry=all "--compiler=${{ env.DC }}"
           dub test :mir --d-version=PosteriorDIP1008 "--compiler=${{ env.DC }}"
+
+  dfft:
+    # The two-plan API is not yet released. See docs/validation.md.
+    if: vars.DFFT_REPOSITORY != ''
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        dc: [dmd-2.114.0, ldc-1.43.0]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: dposterior
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.DFFT_REPOSITORY }}
+          ref: 8f242757fbf835f893d56fc4b295ea3538fd7dcf
+          path: dfft
+          persist-credentials: false
+      - uses: dlang-community/setup-dlang@v2
+        with:
+          compiler: ${{ matrix.dc }}
+      - name: Check the dfft consumer configuration
+        working-directory: dposterior
+        run: dub run --root=examples/dfft --build=release --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Test the core with the dfft backend
+        working-directory: dposterior
+        shell: pwsh
+        run: |
+          $flag = if ('${{ matrix.dc }}' -like 'ldc-*') { '--d-version=DPosteriorDfft' } else { '-version=DPosteriorDfft' }
+          & $env:DC -i -Isource "-I../dfft/source" -unittest -main -preview=dip1000 $flag -run source/posterior/package.d
