@@ -110,19 +110,16 @@ Returns: Narrowest contiguous interval covering ceil(mass * count) ordered
 Interval shortestInterval(C, S = typeof(null))(C draws, double mass = .95, S scratch = S.init)
     if (is(S == typeof(null)) || is(S == double[]))
 {
+    import posterior.diagnostics : compareWidths;
+
     auto x = sorted(draws, scratch);
     if (!x.length || !(mass > 0 && mass <= 1))
         return Interval.init;
     const span = min(x.length, max(size_t(1), cast(size_t)ceil(mass * x.length))) - 1;
     size_t best = 0;
     foreach (i; 1 .. x.length - span)
-    {
-        const width = real(x[i + span]) - x[i];
-        const prior = real(x[best + span]) - x[best];
-        if (width < prior || (!isFinite(prior) &&
-            x[i + span] / 2 - x[i] / 2 < x[best + span] / 2 - x[best] / 2))
+        if (compareWidths(x[i], x[i + span], x[best], x[best + span]) < 0)
             best = i;
-    }
     return Interval(x[best], x[best + span]);
 }
 
@@ -132,6 +129,18 @@ Interval shortestInterval(C, S = typeof(null))(C draws, double mass = .95, S scr
     auto x = [[0, 1, 1], [2, 3, 90]];
     assert(shortestInterval(x, .5) == Interval(0, 1));
     assert(shortestInterval(x, .3) == Interval(1, 1));
+}
+
+@safe pure unittest
+{
+    // Both widths round to one. Only an exact tie prefers the lower interval.
+    assert(shortestInterval([-1., 1e-30, 1.], .5) == Interval(1e-30, 1));
+    assert(shortestInterval([-1., -1e-30, 1.], .5) == Interval(-1, -1e-30));
+    assert(shortestInterval([-1., 0., 1.], .5) == Interval(-1, 0));
+
+    // Both three-draw windows overflow when their widths are computed as doubles.
+    enum m = double.max;
+    assert(shortestInterval([-m, -m / 2, .75 * m, m], .75) == Interval(-m / 2, m));
 }
 
 @safe pure unittest

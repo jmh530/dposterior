@@ -992,12 +992,21 @@ private int distanceOrder(double a, double b, double lo, double hi) @safe pure n
         return a < b ? 1 : 0;
     if (a >= hi)
         return a < b ? -1 : 0;
-    const left = lo - a, right = b - hi;
+    return compareWidths(a, lo, hi, b);
+}
+
+// Compare two intervals with finite, ordered endpoints.
+package int compareWidths(double a, double b, double c, double d) @safe pure nothrow @nogc
+{
+    const left = b - a, right = d - c;
     if (left != right)
         return left < right ? -1 : 1;
+    // If both widths overflow, all four endpoints are large enough to halve exactly.
+    if (!isFinite(left))
+        return compareWidths(a / 2, b / 2, c / 2, d / 2);
     // Equal rounded gaps can differ by the low part of the subtraction.
-    const l = abs(lo) >= abs(a) ? (lo - left) - a : lo - (left + a);
-    const r = abs(b) >= abs(hi) ? (b - right) - hi : b - (right + hi);
+    const l = abs(b) >= abs(a) ? (b - left) - a : b - (left + a);
+    const r = abs(d) >= abs(c) ? (d - right) - c : d - (right + c);
     return (l > r) - (l < r);
 }
 
