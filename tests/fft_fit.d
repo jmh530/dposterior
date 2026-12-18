@@ -2,8 +2,11 @@
 import cmdstan : DrawPhase, readSampleFit, variable;
 import posterior : McmcWorkspace, essMean, mcseMean, summarizeDraws;
 import std.exception : enforce;
+import std.file : mkdir, remove, rmdir;
 import std.format : format;
 import std.math : isClose;
+import std.path : buildPath;
+import std.process : thisProcessID;
 import std.stdio : File, writefln;
 
 private bool matches(const(double)[][] chains, McmcWorkspace direct, McmcWorkspace fast)
@@ -56,12 +59,17 @@ void main(string[] args)
 {
     enforce(args.length == 2, "Pass the path to CmdStanD's bernoulli-2.39.0.csv");
     check(args[1 .. $], 16, 50);
+    // Require a fresh directory even when invoked without the Python runner.
+    const dir = format("fft-fit-%s", thisProcessID);
+    mkdir(dir);
+    scope (exit) rmdir(dir);
     foreach (n; [2048, 2049])
     {
         string[] paths;
+        scope (exit) foreach (path; paths) remove(path);
         foreach (c; 0 .. 4)
         {
-            const path = format("chain-%d.csv", c);
+            const path = buildPath(dir, format("chain-%d.csv", c));
             auto file = File(path, "w");
             paths ~= path;
             file.writeln("# model = fixture\n# method = sample\n# num_warmup = 2");
