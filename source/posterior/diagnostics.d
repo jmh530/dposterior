@@ -54,7 +54,9 @@ struct McmcWorkspace
     Params:
         draws = Capacity in observations across all chains, including odd middle draws.
         fftIterations = Optional maximum iterations per chain for FFT acceleration,
-            at most draws. Zero (default) keeps direct summation.
+            at most draws. Zero (default) keeps direct summation. The FFT processes two
+            split traces per forward transform. Short lag sequences and
+            traces that do not fit the FFT buffers use direct sums.
     Returns: GC storage for draws observations and optional reusable FFT buffers.
     +/
     this(size_t draws, size_t fftIterations = 0) @safe pure nothrow
@@ -1338,6 +1340,41 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
         assert(abs(mcseMean(scaled) / factor - base) < 1e-13);
         assert(abs(essSd(scaled) - sdEss) < 1e-12);
         assert(abs(mcseSd(scaled) / factor - sdError) < 1e-13);
+    }
+}
+
+@safe pure unittest
+{
+    // Reuse padded FFT storage across different split lengths and chain counts.
+    static double[8] estimates(const double[][] x, McmcWorkspace work)
+        @safe pure nothrow @nogc
+    {
+        return [essBulk(x, work), essTail(x, work), essQuantile(x, .25, work),
+            essMean(x, work), essSd(x, work), mcseQuantile(x, .25, work),
+            mcseMean(x, work), mcseSd(x, work)];
+    }
+
+    auto fast = McmcWorkspace(3 * 1027, 1027);
+    auto direct = McmcWorkspace(3 * 1027);
+    auto small = McmcWorkspace(3 * 1027, 256);
+    foreach (n; [1027, 1024])
+    {
+        auto x = new double[][](3, n);
+        foreach (c, row; x)
+            foreach (i, ref v; row)
+                v = i + c * 17;
+        foreach (m; [3, 1])
+        {
+            auto chains = x[0 .. m];
+            const expected = estimates(chains, direct);
+            assert(estimates(chains, small) == expected);
+            const actual = estimates(chains, fast);
+            foreach (i, value; expected)
+                assert(abs(actual[i] - value) <= 2e-11 * max(1.0, abs(value)));
+        }
+        foreach (c, row; x)
+            foreach (i, v; row)
+                assert(v == i + c * 17);
     }
 }
 

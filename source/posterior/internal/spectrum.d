@@ -68,13 +68,15 @@ package(posterior) struct Spectrum
 
     void compute(const(double)[] x, size_t half)
     {
-        // Zero padding prevents products across split boundaries. The real
-        // part of the power transform is even, so either sign works.
+        // Zero padding prevents products across split boundaries.
         power[] = 0;
-        for (size_t b = 0; b < x.length; b += half)
+        for (size_t b = 0; b < x.length; b += 2 * half)
         {
+            // For a + i*b the real autocorrelation is the sum of the two
+            // autocorrelations. Cross terms affect only the imaginary part.
+            const paired = b + half < x.length;
             foreach (i; 0 .. half)
-                buffer[i] = complex(x[b + i], 0.0);
+                buffer[i] = complex(x[b + i], paired ? x[b + half + i] : 0.0);
             buffer[half .. $] = complex(0.0, 0.0);
             transform();
             foreach (i, z; buffer)
@@ -82,6 +84,8 @@ package(posterior) struct Spectrum
         }
         foreach (i, p; power)
             buffer[i] = complex(p, 0.0);
+        // The power spectrum is real but need not be even. Reversing
+        // the transform sign conjugates the result, preserving its real part.
         transform();
         foreach (i; 0 .. half)
             power[i] = buffer[i].re / buffer.length / x.length;
@@ -97,13 +101,18 @@ package(posterior) struct Spectrum
 {
     import std.math : abs;
     auto fft = Spectrum(10);
-    double[] x = [-2., 1, 2, 1, -2, 3, 0, -2, 1, -2];
-    fft.compute(x, 5);
-    foreach (k; 0 .. 5)
+    immutable x = [-2., 1, 2, 1, -2, 3, 0, -2, 1, -2, 0, -1, 3, -2, 0];
+    foreach (count; [3, 2, 1])
     {
-        double sum = 0;
-        foreach (i; 0 .. 5 - k)
-            sum += x[i] * x[i+k] + x[i+5] * x[i+k+5];
-        assert(abs(fft.lag(k) - sum / 10) < 32 * double.epsilon);
+        auto traces = x[0 .. count * 5];
+        fft.compute(traces, 5);
+        foreach (k; 0 .. 5)
+        {
+            double sum = 0;
+            foreach (b; 0 .. count)
+                foreach (i; 0 .. 5 - k)
+                    sum += traces[5*b + i] * traces[5*b + i+k];
+            assert(abs(fft.lag(k) - sum / traces.length) < 32 * double.epsilon);
+        }
     }
 }
