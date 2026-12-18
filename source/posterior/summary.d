@@ -14,7 +14,7 @@ import std.traits : Unqual;
 private enum isCollection(C) = isInstanceOf!(DrawCollection, C) || is(Unqual!C == Draws);
 import posterior.draws : drawCount;
 import std.math : abs, frexp, isFinite, isNaN, sqrt;
-import std.algorithm : max, sort;
+import std.algorithm : min, max, sort;
 
 /// Combine flags with bitwise OR. Moments alone stream without scratch.
 enum Statistic : uint
@@ -25,7 +25,8 @@ enum Statistic : uint
     bulk = 8, /// Bulk ESS.
     tail = 16, /// Tail ESS with inclusive lower and upper indicators.
     error = 32, /// Mean MCSE.
-    all = 63 /// Default combination.
+    mad = 64, /// Median absolute deviation about the pooled median, scaled by 1.4826.
+    all = 127 /// Default combination.
 }
 
 /// Unrequested or undefined statistics remain NaN.
@@ -38,6 +39,44 @@ struct Summary
     double bulk; /// Bulk effective sample size.
     double tail; /// Tail effective sample size.
     double mcse; /// Mean MCSE.
+    double mad; /// 1.4826 times the median absolute deviation, zero for a single draw.
+}
+
+// The distances on either side of the median are sorted from the center
+// outwards. For even counts subtract the common half-gap before comparing
+// them, so rounding the midpoint cannot change the distances.
+private double scaledMad(const(Observation)[] items) @safe pure nothrow @nogc
+{
+    enum scale = 1.4826;
+    const n = items.length, k = n / 2;
+    if (!k)
+        return 0;
+    const lo = items[(n - 1) / 2].value, hi = items[k].value;
+
+    // For odd n, set aside the central zero. Find the k smallest remaining
+    // distances, taking k-i from the left and i from the right.
+    size_t first = 0, last = k;
+    while (first < last)
+    {
+        const i = first + (last - first) / 2;
+        if (lo - items[i].value > items[n - k + i].value - hi)
+            first = i + 1;
+        else
+            last = i;
+    }
+    const i = first, j = n - k + i;
+    const lower = max(i < k ? lo - items[i].value : 0.0,
+                       i > 0 ? items[j - 1].value - hi : 0.0);
+    if (n % 2)
+        return scale * lower;
+
+    const upper = min(i > 0 ? lo - items[i - 1].value : double.infinity,
+                       i < k ? items[j].value - hi : double.infinity);
+    const sum = (hi - lo) + lower + upper;
+    if (isFinite(sum))
+        return (scale / 2) * sum;
+    // The sum can overflow even when the scaled average is representable.
+    return scale * ((hi / 2 - lo / 2) + lower / 2 + upper / 2);
 }
 
 // Use compensated summation for the mean and shifted Welford for
@@ -116,7 +155,7 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
     const n = chains[0].length;
     const half = n / 2;
     enum ranks = stats & (Statistic.convergence | Statistic.bulk);
-    enum order = ranks || (stats & (Statistic.median | Statistic.tail));
+    enum order = ranks || (stats & (Statistic.median | Statistic.mad | Statistic.tail));
     const needOrder = order || levels.length;
     static if (is(Work == typeof(null)))
     {
@@ -170,6 +209,8 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
                 output[i] = quantile7(items, p);
         static if (stats & Statistic.median)
             result.median = quantile7(items, .5);
+        static if (stats & Statistic.mad)
+            result.mad = scaledMad(items);
         static if (ranks || (stats & Statistic.tail))
         {
             auto x = w.values[0 .. retained];
@@ -209,7 +250,58 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
 {
     immutable x = [[1., 3, 2, 6, 4, 5], [2., 4, 1, 5, 3, 7]];
     auto s = summarizeDraws!(Statistic.moments | Statistic.median)(x);
-    assert(s.median == 3.5 && isNaN(s.rhat));
+    assert(s.median == 3.5 && isNaN(s.rhat) && isNaN(s.mad));
+}
+
+///
+@safe pure unittest
+{
+    auto x = [[1., 2, 3], [4., 8, 99]];
+    auto s = summarizeDraws!(Statistic.median | Statistic.mad)(x);
+    assert(s.median == 3.5 && s.mad == 2.9652);
+}
+
+@safe pure unittest
+{
+    static double mad(const double[][] x, McmcWorkspace work) @safe pure nothrow @nogc
+    {
+        const s = summarizeDraws!(Statistic.mad)(x, work);
+        assert(isNaN(s.median) && isNaN(s.mean));
+        return s.mad;
+    }
+
+    auto work = McmcWorkspace(6);
+    assert(mad([[1., 1, 4, 5, 9]], work) == 4.4478);
+    assert(mad([[1., 2, 3], [4., 8, 99]], work) == 2.9652);
+    assert(mad([[1.]], work) == 0);
+    assert(mad([[7., 7, 7, 99]], work) == 0);
+    assert(isNaN(mad([[1., 2], [3.]], work)));
+    assert(isNaN(mad([[1., double.infinity]], work)));
+    assert(isNaN(mad([[1., 2]], McmcWorkspace(1))));
+    assert(isNaN(mad([new double[0]], work)));
+
+    // The exact center is halfway between adjacent representable draws.
+    assert(mad([[0x1p52, 0x1p52, 0x1p52 + 1, 0x1p52 + 1]], work) == .7413);
+    assert(abs(mad([[-1e308, 1e308]], work) / 1e308 - 1.4826) <= double.epsilon);
+    assert(mad([[0., 0x1p-1074]], work) == 0x1p-1074);
+}
+
+@safe pure unittest
+{
+    // Compare with an independent sort of explicit absolute deviations.
+    import posterior.interval : posteriorQuantile;
+    auto work = McmcWorkspace(64);
+    foreach (n; 1 .. 65)
+    {
+        auto row = new double[n];
+        foreach (i, ref v; row)
+            v = (i * i + 7 * n * i) % 31;
+        const s = summarizeDraws!(Statistic.median | Statistic.mad)([row], work);
+        const center = posteriorQuantile(row, .5);
+        foreach (ref v; row)
+            v = abs(v - center);
+        assert(s.mad == 1.4826 * posteriorQuantile(row, .5));
+    }
 }
 
 /++
@@ -238,6 +330,7 @@ Summary[] summarizeDraws(uint stats = Statistic.all, C)(C draws)
     auto x = asDraws([99., 98, 2, 3, 4, 5], [1, 3, 2], ["a", "b"], 1);
     auto s = summarizeDraws(x.select("b", "a"));
     assert(s[0].mean == 4 && s[1].mean == 3);
+    assert(s[0].mad == 1.4826 && s[1].mad == 1.4826);
     assert(summarizeDraws!(Statistic.moments)(x.warmup)[0].mean == 99);
 }
 
@@ -317,6 +410,7 @@ bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters para
     assert(output[0].mean == 99);
     assert(summarizeParameters(draws, McmcWorkspace(6), output[0 .. 1]));
     assert(output[0].mean == 3.5);
+    assert(output[0].mad == 1.4826 * 1.5);
 }
 
 @safe pure nothrow @nogc unittest

@@ -15,6 +15,7 @@ The standalone `dposterior:functional` subpackage provides `bindArgs` for traili
 
 ### Estimation and diagnostics
 
+- Include scaled median absolute deviation in default summaries or request it with `Statistic.mad`. It shares the sorted draws with the median and quantiles.
 - Summarize one quantity or a collection. Compute quantiles, equal-tailed and shortest contiguous intervals, and empirical probabilities. Use `paired` for transformations that preserve chain and iteration alignment.
 - Compute split and rank-normalized R-hat, bulk and tail ESS, ESS and Monte Carlo standard errors for means, standard deviations and quantiles, and per-chain E-BFMI.
 - Include ties in the corresponding lower or upper tail and use squared deviations for SD diagnostics, following R posterior 1.8.1.

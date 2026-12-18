@@ -1,5 +1,8 @@
 library(posterior)
 stopifnot(packageVersion("posterior") == "1.8.1")
+stopifnot("mad" %in% default_summary_measures(),
+          mad(matrix(c(1, 2, 3, 4, 8, 99), ncol=2)) == 2.9652,
+          mad(c(1, 1, 4, 5, 9)) == 4.4478)
 check <- function(x) {
   print(c(split=rhat_basic(x), modern=rhat(x), bulk=ess_bulk(x),
           tail=ess_tail(x), mean=ess_mean(x), mcse=mcse_mean(x)), digits=17)

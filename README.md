@@ -71,6 +71,13 @@ Pairing draws from the same chain and iteration cancels the shared baseline. The
 
 `import posterior;` brings in all seven. See [definitions and numerical limits](docs/analysis.md) before interpreting ESS for short, discrete or antithetic series. Invalid scalar estimates return NaN. The library supplies no model-specific warning thresholds.
 
+The default summary reports the median and a robust measure of spread, the median absolute deviation (MAD) scaled by 1.4826. To request just those two values, use
+
+```d
+auto robust = summarizeDraws!(Statistic.median | Statistic.mad)(x, work);
+writeln(robust.median, " ", robust.mad);
+```
+
 ## Borrowing draws
 
 A collection tracks scalar names and the number of saved warmup rows per chain. Sampling is the default. You can inspect warmup or include it explicitly without changing the original selection.
