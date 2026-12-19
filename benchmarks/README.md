@@ -87,6 +87,8 @@ For the 8,192-draw trend, median bulk ESS times for direct, native and dfft were
 
 Maximum relative error against direct sums was 7.78 × 10⁻¹⁶ or less on both platforms (limit 10⁻¹¹). Each timed result also matched its warmup exactly. This sample cannot bound errors near a lag truncation decision. Construction used 204,800 and 794,624 thread GC bytes for direct workspaces at 2,049 and 8,192 draws respectively. Both FFT configurations used 348,160 and 1,069,056 bytes respectively. All repeated calls used zero additional thread GC bytes. The counter excludes non-GC memory and does not measure peak footprint.
 
+The table above predates the change to size FFT buffers from retained draws. For four chains of 2,049 draws the FFT now uses 2,048 points instead of 4,096, saving 65,536 bytes. The 8,192-draw case keeps its original transform size.
+
 The earlier dfft study used DPosterior `90244ff` diagnostics with draft spectrum blob `3af34d0` and dfft `8f24275`. It reported 13.5–24.0% savings on persistent signals by aggregating ratios of process medians across five runs and five diagnostics. The current per-diagnostic figures pair individual trials and use the committed transforms.
 
 ## Local release candidate measurements

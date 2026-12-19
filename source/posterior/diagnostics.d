@@ -47,6 +47,7 @@ workspace per concurrent call. The payload is 24 bytes per draw on 64-bit
 targets. No references to the caller's chains are retained. +/
 struct McmcWorkspace
 {
+    private enum minFftHalf = 512;
     package Spectrum spectrum;
     package double[] values;
     package Observation[] ordered;
@@ -55,7 +56,8 @@ struct McmcWorkspace
     Params:
         draws = Capacity in observations across all chains, including odd middle draws.
         fftIterations = Optional maximum iterations per chain for FFT acceleration,
-            at most draws. Zero (default) keeps direct summation. Both the
+            at most draws. Values below 1024, including zero (default), keep
+            direct summation. Sizing excludes an odd middle draw. Both the
             built-in FFT and the optional dfft configuration process two
             split traces per forward transform. Short lag sequences and
             traces that do not fit the FFT buffers use direct sums.
@@ -65,8 +67,9 @@ struct McmcWorkspace
     {
         values = new double[draws];
         ordered = new Observation[draws];
-        if (fftIterations && fftIterations <= draws)
-            spectrum = Spectrum(fftIterations);
+        const half = fftIterations / 2;
+        if (half >= minFftHalf && fftIterations <= draws)
+            spectrum = Spectrum(2 * half);
     }
 }
 
@@ -1383,7 +1386,7 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
             previous = min(previous, pair);
             sum += previous;
             t += 2;
-            if (t == 64 && n >= 512 && fft.fits(n))
+            if (t == 64 && n >= McmcWorkspace.minFftHalf && fft.fits(n))
             {
                 fft.compute(x, n);
                 transformed = true;
@@ -1585,15 +1588,17 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
         v = i;
     auto chains = [row];
     auto fast = McmcWorkspace(row.length, row.length);
-    auto small = McmcWorkspace(row.length, 256);
+    auto small = McmcWorkspace(row.length, 1023);
+    assert(!small.spectrum.fits(1));
+    auto odd = McmcWorkspace(2049, 2049);
+    assert(odd.spectrum.fits(1024) && !odd.spectrum.fits(1025));
     enum lag = 64;
 
-    // Fresh double buffers contain NaNs. Neither a short split nor an
-    // undersized FFT buffer should trigger the transform.
+    // A short split leaves the freshly allocated buffer untouched.
     assert(isFinite(essMean([row[0 .. 1022]], fast)));
     assert(isNaN(fast.spectrum.lag(lag)));
     const direct = essMean(chains, small);
-    assert(isNaN(small.spectrum.lag(lag)));
+    assert(direct == essMean(chains));
 
     const accelerated = essMean(chains, fast);
     assert(abs(accelerated - direct) < 1e-11);
@@ -1615,7 +1620,7 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
 
     auto fast = McmcWorkspace(3 * 1027, 1027);
     auto direct = McmcWorkspace(3 * 1027);
-    auto small = McmcWorkspace(3 * 1027, 256);
+    auto small = McmcWorkspace(3 * 1027, 1025);
     foreach (n; [1027, 1024])
     {
         auto x = new double[][](3, n);
@@ -1626,7 +1631,11 @@ package double measure(bool effective)(double[] x, size_t n, Spectrum fft = Spec
         {
             auto chains = x[0 .. m];
             const expected = estimates(chains, direct);
-            assert(estimates(chains, small) == expected);
+            if (n == 1027)
+            {
+                assert(estimates(chains, small) == expected);
+                assert(isNaN(small.spectrum.lag(64)));
+            }
             const actual = estimates(chains, fast);
             foreach (i, value; expected)
                 assert(abs(actual[i] - value) <= 2e-11 * max(1.0, abs(value)));

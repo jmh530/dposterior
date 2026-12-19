@@ -74,7 +74,7 @@ Rscript tests/reference.R
 
 ## Paired FFT checks
 
-The core tests check that a persistent chain with 512 draws per half writes the expected autocovariance at lag 64 into the FFT workspace. A 511-draw half or an undersized FFT buffer must leave the fresh lag slot untouched. This catches a disabled FFT switch even if the diagnostic estimates still agree.
+The core tests check that a persistent chain with 512 draws per half writes the expected autocovariance at lag 64 into the FFT workspace. A 511-draw half or an undersized FFT buffer must leave the fresh lag slot untouched. Requests below 1,024 iterations allocate no FFT buffers. A 2,049-iteration request must fit halves of length 1,024 but not 1,025.
 
 The optional `dfft` CI job runs the release consumer and core tests on both platforms and compilers. It is skipped until the GitHub Actions repository variable `DFFT_REPOSITORY` names a public `owner/repository` containing the pinned dfft commit `8f242757fbf835f893d56fc4b295ea3538fd7dcf`. The default jobs need no dfft checkout. Revisit the pin and the development dependency range when the two-plan API is released.
 
@@ -87,7 +87,9 @@ To run the same suite with the sibling dfft checkout, use the following DMD comm
 dub run --root=examples/dfft --build=release --skip-registry=all --compiler="$l"
 ```
 
-Windows and Ubuntu WSL passed the core and Mir checks with both backends on DMD 2.114.0 and LDC 1.43.0. In isolated Windows consumers, DMD coverage showed that the built-in transform ran both without dfft and with dfft present but unselected. Explicit selection ran 44 dfft forward transforms and 11 inverses across the consumer checks. A Windows LDC probe with four chains of 2,049 draws recorded 348,160 thread GC bytes at workspace construction and zero additional bytes in three repeated evaluations for each backend.
+Windows and Ubuntu WSL passed the core and Mir checks with both backends on DMD 2.114.0 and LDC 1.43.0.
+
+In isolated Windows consumers, DMD coverage previously showed that the built-in transform ran both without dfft and with dfft present but unselected. Explicit selection ran 44 dfft forward transforms and 11 inverses across those checks. With the revised sizing, a Windows LDC probe with four chains of 2,049 draws recorded 282,624 thread GC bytes at workspace construction, down from 348,160. Repeated workspace-backed summaries used zero additional thread GC bytes.
 
 ### Borrowed CmdStanD columns with both backends
 
