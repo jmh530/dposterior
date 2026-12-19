@@ -363,12 +363,12 @@ private struct JoinedRow(R)
 private struct Joined(M)
 {
     M warm, sample;
-    size_t length;
+    size_t length, rows;
 
     auto opIndex(this R)(size_t c) return scope
     {
         assert(c < length);
-        return JoinedRow!(typeof(sample[c]))(warm[c], sample[c], warm[c].length + sample[c].length);
+        return JoinedRow!(typeof(sample[c]))(warm[c], sample[c], rows);
     }
 }
 
@@ -384,7 +384,7 @@ private struct Phases(M)
         else static if (phase == SamplePhase.warmup)
             return warm[j];
         else
-            return Joined!(typeof(sample[j]))(warm[j], sample[j], chains);
+            return Joined!(typeof(sample[j]))(warm[j], sample[j], chains, rows);
     }
 }
 
@@ -405,7 +405,8 @@ auto fromPhases(M)(return scope M[] sampling, return scope M[] warmup,
 {
     enforce(sampling.length && sampling.length == warmup.length && sampling[0].length &&
         sampling[0].length == warmup[0].length, "Expected matching phases");
-    const m = sampling[0].length, n = sampling[0][0].length, w = warmup[0][0].length;
+    const m = sampling[0].length;
+    const size_t n = sampling[0][0].length, w = warmup[0][0].length;
     enforce(n <= size_t.max - w, "Too many saved rows");
     foreach (j; 0 .. sampling.length)
     {
@@ -423,6 +424,29 @@ auto fromPhases(M)(return scope M[] sampling, return scope M[] warmup,
     assert(x.all["a"][1][0] == 8);
     assert(x.all["a"][1][1] == 3);
     assert(x.warmup.sampling["a"][0][0] == 1);
+}
+
+@safe unittest
+{
+    import std.exception : assertThrown;
+    static struct Row
+    {
+        uint length;
+        double opIndex(size_t i) const { return i; }
+    }
+    auto sample = [[Row(uint.max)]];
+    auto warm = [[Row(1)]];
+    static if (size_t.sizeof > uint.sizeof)
+    {
+        auto draws = fromPhases(sample, warm);
+        assert(draws.iterationCount == uint.max);
+        assert(draws.all.iterationCount == size_t(uint.max) + 1);
+        auto row = draws.all[0][0];
+        assert(row.length == draws.all.iterationCount);
+        assert(row[uint.max] == uint.max - 1);
+    }
+    else
+        assertThrown(fromPhases(sample, warm));
 }
 
 @safe unittest

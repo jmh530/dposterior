@@ -328,11 +328,14 @@ Params:
     C = Draws or a DrawCollection from asDraws, fromPhases or a selection.
     draws = Borrowed scalar variables in the selected phase and name order.
 Returns: GC-allocated array with one Summary per variable. Reuses one workspace
-    across variables. Use summarizeParameters for caller-provided storage.
+    across variables. Zero variables give an empty result without workspace.
+    Use summarizeParameters for caller-provided storage.
 +/
 Summary[] summarizeDraws(uint stats = Statistic.all, C)(C draws)
     if (isCollection!C)
 {
+    if (!draws.length)
+        return null;
     auto results = new Summary[draws.length];
     McmcWorkspace work;
     static if (stats & ~Statistic.moments)
@@ -362,7 +365,8 @@ Params:
     output = Disjoint caller buffer, one Summary per parameter.
 Returns: False without writing if the output length differs from the
     parameter count or the required workspace is too small, in that order.
-    Otherwise returns true. Invalid matrices produce NaN summaries and
+    Otherwise returns true. An empty batch with empty output needs no
+    workspace. Invalid matrices produce NaN summaries and
     undefined statistics remain NaN. No scratch allocation.
 +/
 bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters parameters,
@@ -370,6 +374,8 @@ bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters para
 {
     if (output.length != parameters.length)
         return false;
+    if (!output.length)
+        return true;
     // Check the entire batch before writing, even when the largest matrix
     // comes last. Named collections share one shape across all columns.
     static if (stats & ~Statistic.moments)
@@ -398,6 +404,19 @@ bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters para
     Summary[2] results;
     assert(summarizeParameters([x, x], McmcWorkspace(7), results[]));
     assert(results[0].mean == 4 && results[1].bulk == essBulk(x));
+}
+
+@safe pure unittest
+{
+    auto draws = Draws(null, null, [2, 3, 0]);
+    Summary[1] output;
+    output[0].mean = 42;
+    assert(summarizeParameters(draws, McmcWorkspace.init, null));
+    assert(summarizeParameters(draws.all, McmcWorkspace.init, null));
+    assert(!summarizeParameters(draws, McmcWorkspace.init, output[]));
+    assert(output[0].mean == 42);
+    assert(!summarizeDraws(draws).length);
+    assert(!summarizeDraws(draws.sampling).length);
 }
 
 @safe pure unittest

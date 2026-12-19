@@ -105,6 +105,9 @@ struct Draws
                  return scope inout(double)[] values, immutable(Labels)* index = null) inout pure @safe
     {
         import core.checkedint : mulu;
+        // With no columns the storage product is zero even if drawCount wraps.
+        if (!shape[2] && shape[0] && shape[1] > size_t.max / shape[0])
+            throw new Exception("Saved draw count overflows size_t");
         bool overflow;
         const perChain = mulu(shape[1], shape[2], overflow);
         const count = mulu(shape[0], perChain, overflow);
@@ -193,6 +196,9 @@ struct Draws
         // Each product would wrap to zero and appear to match empty storage.
         assertThrown(Draws(null, ["a", "b"], [1, size_t.max / 2 + 1, 2]));
         assertThrown(Draws(null, ["a"], [size_t.max / 2 + 1, 2, 1]));
+        assertThrown(Draws(null, null, [size_t.max / 2 + 1, 2, 0], 1));
+        auto noColumns = Draws(null, null, [1, size_t.max, 0], 1);
+        assert(noColumns.all.drawCount == size_t.max && noColumns.drawCount == size_t.max - 1);
         Draws empty;
         assert(empty.shape == [0, 0, 0] && empty.names.length == 0 && empty.values.length == 0);
         static assert(!__traits(compiles, empty.shape = [1, 1, 1]));
