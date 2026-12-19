@@ -377,6 +377,20 @@ double mcseMean(Chains, Work = typeof(null))(Chains chains, Work work = Work.ini
     assert(mcseMean(chains) > 0);
 }
 
+@safe pure unittest
+{
+    auto x = [[1., 2, 3, 1e300, 4, 5, 6]];
+    auto work = McmcWorkspace(7);
+    assert(essMean(x, work) == 3);
+    // The middle draw dominates the sample variance but is absent from ESS.
+    assert(abs(mcseMean(x, work) / 1e300 - 1 / sqrt(21.0)) < 1e-15);
+    x[0][3] = 1;
+    foreach (i, ref v; x[0])
+        if (i != 3)
+            v *= 1e-300;
+    assert(abs(mcseMean(x) - 1 / sqrt(21.0)) < 1e-15);
+}
+
 /++
 Estimate split ESS of the inclusive indicator at a pooled type 7 quantile.
 Count draws at or below the cutoff through the median and at or above
@@ -873,28 +887,33 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
     else
     {
         static if (which == Estimate.mcse)
-            auto full = work.values[0 .. total];
-        else
-            auto full = values;
-        const exponent = normalize(full, largest);
-        static if (which == Estimate.mcse)
         {
-            const origin = full[0];
+            auto full = work.values[0 .. total];
+            // A discarded middle draw can dwarf the entire retained sample.
+            // Scale the variance without overwriting the original ESS inputs.
+            const exponent = scaleExponent(largest);
+            const origin = binaryScale(full[0], -exponent);
             double mean = 0, ss = 0;
             foreach (i, v; full)
             {
-                const delta = (v - origin) - mean;
+                const centered = binaryScale(v, -exponent) - origin;
+                const delta = centered - mean;
                 mean += delta / (i + 1);
-                ss += delta * ((v - origin) - mean);
+                ss += delta * (centered - mean);
+            }
+            if (n % 2)
+            {
+                next = 0;
+                largest = 0;
+                foreach (i, v; full)
+                    if (i % n != half)
+                    {
+                        largest = max(largest, abs(v));
+                        values[next++] = v;
+                    }
             }
         }
-        if (which == Estimate.mcse && n % 2)
-        {
-            next = 0;
-            foreach (i, v; full)
-                if (i % n != half)
-                    values[next++] = v;
-        }
+        normalize(values, largest);
         const result = measure!effective(values, half, work.spectrum);
         static if (which == Estimate.mcse)
             return binaryScale(sqrt(ss / (total - 1) / result), exponent);

@@ -260,6 +260,13 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
     assert(s.median == 3.5 && isNaN(s.rhat) && isNaN(s.mad));
 }
 
+@safe pure unittest
+{
+    auto x = [[1., 2, 3, 1e300, 4, 5, 6]];
+    const s = summarizeDraws(x);
+    assert(abs(s.mcse / (s.sd / sqrt(essMean(x))) - 1) < 1e-15);
+}
+
 ///
 @safe pure unittest
 {
