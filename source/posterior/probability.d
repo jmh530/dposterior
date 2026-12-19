@@ -2,6 +2,7 @@
 module posterior.probability;
 
 import posterior.draws : paired, pooled;
+import posterior.diagnostics : isChains;
 import std.math : isFinite;
 
 /++
@@ -37,13 +38,15 @@ double probability(alias predicate, C)(C draws)
 /++
 Params:
     A = Indexable scalar series or rectangular chains.
-    B = Matching series or chains.
+    B = Same rank as A. Mixing a scalar series and a matrix fails at compile time.
     a = Borrowed first quantity.
     b = Borrowed second quantity, paired in the same draw order.
 Returns: Empirical probability of a strictly exceeding b, ties counted as
-    failures. NaN for empty, ragged, nonfinite or mismatched data. No scratch.
+    failures. Empty, ragged or nonfinite data and unequal extents give NaN.
+    No scratch storage is needed.
 +/
 double probabilityGreater(A, B)(A a, B b)
+    if (isChains!A == isChains!B)
 {
     return probability!(v => v > 0)(paired!((x, y) =>
         isFinite(x) && isFinite(y) ? (x > y ? 1.0 : 0.0) : double.nan)(a, b));
@@ -56,4 +59,13 @@ double probabilityGreater(A, B)(A a, B b)
     assert(probabilityGreater([1, 3], [1, 2]) == .5);
     assert(isNaN(probabilityGreater([1], [1, 2])));
     assert(isNaN(probabilityGreater([1.], [double.infinity])));
+}
+
+@safe pure unittest
+{
+    import std.math : isNaN;
+    static assert(!__traits(compiles, probabilityGreater([1], [[1]])));
+    static assert(!__traits(compiles, probabilityGreater([[1]], [1])));
+    assert(isNaN(probabilityGreater([[1, 2]], [[1], [2]])));
+    assert(isNaN(probabilityGreater([[1, 2]], [[1]])));
 }

@@ -148,11 +148,12 @@ private struct PairMatrix(alias fun, A, B)
 Params:
     fun = Deterministic binary operation on two doubles, such as (x,y) => x-y.
     A = Indexable matrix or scalar series.
-    B = Same logical shape as A, possibly different storage.
+    B = Same rank as A, possibly different storage. Mixing a scalar series
+        and a matrix fails at compile time.
     a = First borrowed quantity.
     b = Second borrowed quantity in identical chain and iteration order.
-Returns: Lazy double view with matching dimensions, empty on mismatched or
-    ragged shapes. The operation determines how nonfinite operands propagate.
+Returns: Lazy double view with matching dimensions, empty for unequal extents
+    or ragged chains. The operation determines how nonfinite operands propagate.
 +/
 auto paired(alias fun, A, B)(return scope A a, return scope B b)
     if (isChains!A == isChains!B)
@@ -173,6 +174,12 @@ auto paired(alias fun, A, B)(return scope A a, return scope B b)
     auto d = paired!((x, y) => x - y)(a, b);
     assert(d[1][0] == -2 && d[0][1] == 3);
     assert(!paired!((x, y) => x / y)(a, b[0 .. 1]).length);
+}
+
+@safe pure unittest
+{
+    static assert(!__traits(compiles, paired!((x, y) => x - y)([1], [[1]])));
+    static assert(!__traits(compiles, paired!((x, y) => x - y)([[1]], [1])));
 }
 
 @safe pure unittest
