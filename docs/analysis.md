@@ -87,7 +87,9 @@ Each operation uses the same chain and iteration on both sides. Shape checks can
 
 ## Summaries and intervals
 
-The default `Summary` includes mean, sample SD, median, scaled MAD, modern R-hat, bulk and tail ESS, and mean MCSE. Choose flags at compile time to omit work. The median, MAD, requested quantiles, ranks and tail thresholds share one sorted array. R-hat and bulk ESS share normal scores. Folded ranks come from comparing sorted extremes around the central order statistics, preserving ties even for an unrepresentable median. Mean MCSE makes its own pass. Moments alone use compensated addition and shifted online variance with binary rescaling.
+The default `Summary` includes mean, sample SD, median, scaled MAD, modern R-hat, bulk and tail ESS, and mean MCSE. Choose flags at compile time to omit work. The median, MAD, requested quantiles, ranks and tail thresholds share one sorted array. R-hat and bulk ESS share normal scores. Folded ranks come from comparing sorted extremes around the central order statistics, preserving ties even for an unrepresentable median. Mean MCSE makes its own pass. Moments use compensated addition and shifted online variance with binary rescaling. Constant draws retain their original mean exactly.
+
+When scaling large draws down leaves a mean within one machine epsilon of zero in scaled units, the summary rereads the draws. It accumulates their original values in a fixed-size integer buffer before converting the sum back to floating point for division. This preserves small residuals such as the middle term in `[double.max, 1e-25, -double.max]` without allocating a workspace.
 
 `Summary.mad` is 1.4826 times the median of the absolute deviations from the pooled median, following [R's default scaling](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/mad.html). This makes MAD comparable to SD for normal draws. A single draw or a strict majority of identical draws gives zero. All draws count, including the middle iteration of an odd-length chain. Requesting only `Statistic.mad` leaves `Summary.median` as NaN.
 

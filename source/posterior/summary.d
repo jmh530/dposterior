@@ -17,7 +17,7 @@ import posterior.draws : drawCount;
 import std.math : abs, frexp, isFinite, isNaN, sqrt;
 import std.algorithm : min, max, sort;
 
-/// Combine flags with bitwise OR. Moments alone stream without scratch.
+/// Combine flags with bitwise OR. Moments alone need no workspace.
 enum Statistic : uint
 {
     moments = 1, /// Pooled mean and sample standard deviation.
@@ -139,7 +139,8 @@ Params:
     stats = Bitwise combination of Statistic flags, all by default.
     C = Indexable chains of indexable scalar values.
     Work = McmcWorkspace or typeof(null) by default.
-    chains = One or more equal-length chains in iteration order.
+    chains = One or more equal-length chains in iteration order. Indexing
+        must be repeatable for a second pass after severe cancellation.
     work = Scratch for all observations. Null allocates as needed.
     P = Probability array type or typeof(null) by default.
     probs = Optional type 7 probabilities in [0,1].
@@ -203,7 +204,27 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
     }
     static if (stats & Statistic.moments)
     {
-        result.mean = binaryScale((moments.sum + moments.correction) / total, moments.exponent);
+        const sum = moments.sum + moments.correction;
+        if (moments.ss == 0)
+            result.mean = binaryScale(moments.origin, moments.exponent);
+        else if (moments.exponent > 0 && abs(sum) <= double.epsilon * total)
+        {
+            // Scaling large draws down can erase a small residual before
+            // compensation. Revisit the original values only when the
+            // scaled mean is within one epsilon of zero.
+            DrawSum exact;
+            foreach (c; 0 .. chains.length)
+            {
+                auto row = chains[c];
+                foreach (i; 0 .. row.length)
+                    exact.accumulate(row[i]);
+            }
+            int exponent = -1074;
+            const scaled = exact.scaled(exponent);
+            result.mean = binaryScale(scaled / total, exponent);
+        }
+        else
+            result.mean = binaryScale(sum / total, moments.exponent);
         if (total > 1)
             result.sd = binaryScale(sqrt(moments.ss / (total - 1)), moments.exponent);
     }
@@ -258,6 +279,22 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
     immutable x = [[1., 3, 2, 6, 4, 5], [2., 4, 1, 5, 3, 7]];
     auto s = summarizeDraws!(Statistic.moments | Statistic.median)(x);
     assert(s.median == 3.5 && isNaN(s.rhat) && isNaN(s.mad));
+}
+
+@safe pure unittest
+{
+    foreach (v; [.1, double.max, -double.max, 0x1p-1074])
+    {
+        auto x = [[v, v, v, v, v]];
+        assert(summarizeDraws(x).mean == v);
+        assert(summarizeDraws!(Statistic.moments)([x[0][0 .. 3]]).mean == v);
+    }
+    enum m = double.max;
+    foreach (v; [1e-25, -1e-100, 1., 0., 0x1p-1072])
+    {
+        assert(summarizeDraws([[m, v, -m]]).mean == v / 3);
+        assert(summarizeDraws!(Statistic.moments)([[v, -m, m]]).mean == v / 3);
+    }
 }
 
 @safe pure unittest

@@ -930,17 +930,14 @@ private void addCompensated(ref double sum, ref double correction, double x)
     sum = next;
 }
 
-// Sum the discarded middles relative to the first draw, or compute the
-// full residual sum of (x - first) + (x - other) before rounding.
 // Opposite extremes can cancel at several scales, leaving a subnormal draw
 // significant. Store signed base-2^32 digits in units of 2^-1074. The
-// 2098 bits of the binary64 range plus 64 bits for the chain count
-// fit in 68 digits. Return the sum in units of 2^exponent.
-private double offsetSum(bool residual)(const(double)[] full, size_t n,
-    ref int exponent, double other = 0)
-    @safe pure nothrow @nogc
+// 2098 bits of the binary64 range plus 64 bits for the draw count
+// fit in 68 digits.
+package struct DrawSum
 {
-    int[68] digits;
+    private int[68] digits;
+
     void accumulate(double v, int shift = 0) @safe pure nothrow @nogc
     {
         if (!v)
@@ -966,6 +963,35 @@ private double offsetSum(bool residual)(const(double)[] full, size_t n,
             --i;
         }
     }
+
+    // Return the sum in units of 2^exponent.
+    double scaled(ref int exponent) const @safe pure nothrow @nogc
+    {
+        foreach_reverse (i, digit; digits)
+        {
+            if (!digit)
+                continue;
+            const base = cast(int)i * 32 - 1074;
+            exponent = max(exponent, base + 32);
+            // The leading digit can have just one bit. Two more digits
+            // cover the full significand even after cancellation.
+            double total = 0;
+            foreach (j; 0 .. 3)
+                if (j <= i)
+                    total += binaryScale(digits[i - j], base - 32 * j - exponent);
+            return total;
+        }
+        return 0;
+    }
+}
+
+// Sum the discarded middles relative to the first draw, or compute the
+// full residual sum of (x - first) + (x - other) before rounding.
+private double offsetSum(bool residual)(const(double)[] full, size_t n,
+    ref int exponent, double other = 0)
+    @safe pure nothrow @nogc
+{
+    DrawSum sum;
     static if (residual)
     {
         // Sum 2*x - first - other. Skip both anchors and account for
@@ -980,13 +1006,13 @@ private double offsetSum(bool residual)(const(double)[] full, size_t n,
             else if (v == other)
                 otherWeight += 2;
             else
-                accumulate(v, 1);
+                sum.accumulate(v, 1);
         }
         void weighted(double v, long weight) @safe pure nothrow @nogc
         {
             for (int shift = 0; weight; ++shift, weight /= 2)
                 if (weight & 1)
-                    accumulate(weight < 0 ? -v : v, shift);
+                    sum.accumulate(weight < 0 ? -v : v, shift);
         }
         weighted(full[0], firstWeight);
         weighted(other, otherWeight);
@@ -995,25 +1021,11 @@ private double offsetSum(bool residual)(const(double)[] full, size_t n,
     {
         foreach (c; 0 .. full.length / n)
         {
-            accumulate(full[c * n + n / 2]);
-            accumulate(-full[0]);
+            sum.accumulate(full[c * n + n / 2]);
+            sum.accumulate(-full[0]);
         }
     }
-    foreach_reverse (i, digit; digits)
-    {
-        if (!digit)
-            continue;
-        const base = cast(int)i * 32 - 1074;
-        exponent = max(exponent, base + 32);
-        // The leading digit can have just one bit. Two more digits
-        // cover the full significand even after cancellation.
-        double total = 0;
-        foreach (j; 0 .. 3)
-            if (j <= i)
-                total += binaryScale(digits[i - j], base - 32 * j - exponent);
-        return total;
-    }
-    return 0;
+    return sum.scaled(exponent);
 }
 
 // Squared deviations can nearly coincide only when retained draws lie
