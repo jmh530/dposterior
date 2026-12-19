@@ -890,6 +890,32 @@ private void selectRank(Observation[] items, size_t rank) @safe pure nothrow @no
     }
 }
 
+@safe pure unittest
+{
+    auto items = new Observation[1000];
+    foreach (i, ref item; items)
+        item = Observation(items.length - i, i);
+
+    // Put small values at the nine sample positions for successive searches
+    // for the maximum. Overlapping samples leave eight low draws per pass.
+    foreach (pass; 0 .. 6)
+    {
+        auto remaining = items[8 * pass .. $];
+        const step = remaining.length / 9;
+        const offset = (remaining.length - 8 * step) / 2;
+        foreach (i; 0 .. 9)
+            remaining[offset + i * step].value = -100 + pass;
+    }
+    auto reference = items.dup;
+    sort!"a.value < b.value"(reference);
+    selectRank(items, items.length - 1);
+    // Five passes exhaust the scan budget. The fallback must sort the
+    // remaining suffix, even though only the maximum was requested.
+    foreach (i; 5 * 8 .. items.length)
+        assert(items[i].value == reference[i].value);
+    assert(items[$ - 1].index == reference[$ - 1].index);
+}
+
 private void selectPair(Observation[] items, size_t i, size_t j) @safe pure nothrow @nogc
 {
     assert(i <= j && j < items.length);
