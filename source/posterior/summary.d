@@ -30,6 +30,31 @@ enum Statistic : uint
     all = 127 /// Default combination.
 }
 
+private enum orderedStats = Statistic.median | Statistic.mad | Statistic.convergence |
+    Statistic.bulk | Statistic.tail;
+private enum valueStats = Statistic.convergence | Statistic.bulk | Statistic.tail | Statistic.error;
+
+// Allocate only the buffers used by this selection. Keep the moments-only
+// path allocation-free even when no workspace was supplied.
+private McmcWorkspace summaryWorkspace(uint stats, bool allowQuantiles = false)(
+    size_t count, bool quantiles = false)
+{
+    McmcWorkspace work;
+    static if ((stats & orderedStats) || allowQuantiles)
+        if ((stats & orderedStats) || quantiles)
+            work.ordered = new Observation[count];
+    static if (stats & valueStats)
+        work.values = new double[count];
+    return work;
+}
+
+private bool fitsSummary(uint stats)(McmcWorkspace work, size_t count,
+    bool quantiles = false) @safe pure nothrow @nogc
+{
+    return (!((stats & orderedStats) || quantiles) || work.ordered.length >= count) &&
+        (!(stats & valueStats) || work.values.length >= count);
+}
+
 /// Unrequested or undefined statistics remain NaN.
 struct Summary
 {
@@ -160,27 +185,25 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
     const total = drawCount(chains);
     if (!total || levels.length != output.length)
         return Summary.init;
+    Summary result;
+    static if (stats == Statistic.error)
+        if (!levels.length)
+        {
+            result.mcse = mcseMean(chains, work);
+            return result;
+        }
     const n = chains[0].length;
     const half = n / 2;
     enum ranks = stats & (Statistic.convergence | Statistic.bulk);
-    enum order = ranks || (stats & (Statistic.median | Statistic.mad | Statistic.tail));
-    const needOrder = order || levels.length;
+    const needOrder = (stats & orderedStats) || levels.length;
     static if (is(Work == typeof(null)))
-    {
-        McmcWorkspace w;
-        static if (order || !is(P == typeof(null)))
-            if (needOrder)
-                w.ordered = new Observation[total];
-        static if (ranks || (stats & (Statistic.tail | Statistic.error)))
-            w.values = new double[total];
-    }
+        auto w = summaryWorkspace!(stats, !is(P == typeof(null)))(total, levels.length != 0);
     else
     {
         auto w = work;
-        if ((needOrder || (stats & Statistic.error)) && w.values.length < total)
+        if (!fitsSummary!stats(w, total, levels.length != 0))
             return Summary.init;
     }
-    Summary result;
     size_t retained = 0;
     static if (stats & Statistic.moments)
         Moments moments;
@@ -279,6 +302,27 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
     immutable x = [[1., 3, 2, 6, 4, 5], [2., 4, 1, 5, 3, 7]];
     auto s = summarizeDraws!(Statistic.moments | Statistic.median)(x);
     assert(s.median == 3.5 && isNaN(s.rhat) && isNaN(s.mad));
+}
+
+@safe unittest
+{
+    static struct Row
+    {
+        size_t length;
+        size_t* reads;
+        double opIndex(size_t i) { ++*reads; return i; }
+    }
+    auto reads = new size_t;
+    auto x = [Row(6, reads)];
+    auto work = McmcWorkspace(6);
+    auto s = summarizeDraws!(Statistic.error)(x, work);
+    assert(*reads == 6 && isNaN(s.mean));
+    assert(s.mcse == mcseMean(x, work));
+    double[1] output;
+    auto q = summarizeDraws!(Statistic.error)(x, null, [.5], output[]);
+    assert(q.mcse == s.mcse && output[0] == 2.5);
+    assert(isNaN(summarizeDraws!(Statistic.error)(x, work, null, output[]).mcse));
+    assert(isNaN(output[0]));
 }
 
 @safe pure unittest
@@ -381,9 +425,7 @@ Summary[] summarizeDraws(uint stats = Statistic.all, C)(C draws)
     if (!draws.length)
         return null;
     auto results = new Summary[draws.length];
-    McmcWorkspace work;
-    static if (stats & ~Statistic.moments)
-        work = McmcWorkspace(draws.drawCount);
+    auto work = summaryWorkspace!stats(draws.drawCount);
     summarizeParameters!stats(draws, work, results);
     return results;
 }
@@ -397,6 +439,26 @@ Summary[] summarizeDraws(uint stats = Statistic.all, C)(C draws)
     assert(s[0].mean == 4 && s[1].mean == 3);
     assert(s[0].mad == 1.4826 && s[1].mad == 1.4826);
     assert(summarizeDraws!(Statistic.moments)(x.warmup)[0].mean == 99);
+}
+
+@safe pure unittest
+{
+    import posterior.collection : asDraws;
+    auto fit = asDraws([1., 2, 3, 4, 5, 6], [1, 6, 1]);
+    enum robust = Statistic.median | Statistic.mad;
+    auto order = summaryWorkspace!robust(6);
+    auto error = summaryWorkspace!(Statistic.error)(6);
+    assert(order.ordered.length == 6 && !order.values.length);
+    assert(error.values.length == 6 && !error.ordered.length);
+    auto s = summarizeDraws!robust(fit)[0];
+    assert(s.median == 3.5 && s.mad == 1.4826 * 1.5);
+    assert(summarizeDraws!(Statistic.error)(fit)[0].mcse == mcseMean(fit[0]));
+    Summary[1] output;
+    output[0].mean = 42;
+    assert(!summarizeParameters!robust(fit, error, output[]));
+    assert(!summarizeParameters!(Statistic.error)(fit, order, output[]));
+    assert(!summarizeParameters!(Statistic.bulk)(fit, order, output[]));
+    assert(output[0].mean == 42);
 }
 
 /++
@@ -426,13 +488,13 @@ bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters para
     {
         static if (isCollection!Parameters)
         {
-            if (parameters.drawCount > work.values.length)
+            if (!fitsSummary!stats(work, parameters.drawCount))
                 return false;
         }
         else
         {
             foreach (i; 0 .. output.length)
-                if (drawCount(parameters[i]) > work.values.length)
+                if (!fitsSummary!stats(work, drawCount(parameters[i])))
                     return false;
         }
     }

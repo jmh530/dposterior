@@ -156,11 +156,15 @@ Antithetic draws can give ratios above one. An undefined ESS stays NaN. Keep usi
 | --- | --- |
 | Moments alone, probabilities, E-BFMI | Constant |
 | Standalone interval or quantile | 8N bytes, or supply a disjoint double slice |
+| Mean MCSE alone | 8N bytes |
+| Median, MAD or requested quantiles without diagnostics | 16N bytes |
 | Raw diagnostics without workspace | 8N bytes |
 | Rank and indicator diagnostics, default summary or `McmcWorkspace(N)` | 24N bytes |
 | Optional `McmcWorkspace(N, iterations)` | Add 32P bytes for 1,024 ≤ iterations ≤ N, otherwise no FFT storage |
 
 P is the smallest power of two covering both retained halves of one chain. For example, 2,048 and 2,049 iterations both use P = 2,048. At 2,050 iterations P increases to 4,096.
+
+When allocating its own workspace, a collection summary reuses the requested buffers across variables. Median, MAD and quantiles share the sorted observations. Mean MCSE uses a separate value buffer. Requesting only `Statistic.error` without quantiles reads each observation once.
 
 FFT storage comprises P complex values, P real powers and P/2 complex roots. It is initialized once at construction. Too little FFT space falls back to direct sums. Insufficient ordinary workspace yields NaN for affected calls. Copies share buffers and retain no fit. Use one workspace per concurrent evaluation. Output and scratch must be disjoint from each other and the inputs. The estimates exclude GC overhead, stack and any allocations by user accessors, closures or predicates.
 
