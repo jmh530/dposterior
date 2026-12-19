@@ -76,7 +76,7 @@ Rscript tests/reference.R
 
 The core tests check that a persistent chain with 512 draws per half writes the expected autocovariance at lag 64 into the FFT workspace. A 511-draw half or an undersized FFT buffer must leave the fresh lag slot untouched. Requests below 1,024 iterations allocate no FFT buffers. A 2,049-iteration request must fit halves of length 1,024 but not 1,025.
 
-The optional `dfft` CI job runs the release consumer and core tests on both platforms and compilers. It is skipped until the GitHub Actions repository variable `DFFT_REPOSITORY` names a public `owner/repository` containing the pinned dfft commit `8f242757fbf835f893d56fc4b295ea3538fd7dcf`. The default jobs need no dfft checkout. Revisit the pin and the development dependency range when the two-plan API is released.
+The optional `dfft` CI job runs the release consumer and core tests on both platforms and compilers. It is skipped until the GitHub Actions repository variable `DFFT_REPOSITORY` names a public `owner/repository` containing the pinned dfft commit `e2c443236c617a22a1e6c3e7245bd256b0523c8f`. The default jobs need no dfft checkout. When dfft 0.3.0 is tagged, verify the tag, update the CI pin and replace the development wildcard with a compatible release range. Test registry resolution without a sibling checkout before publishing.
 
 The default core suite checks every lag for one, two and three traces. It compares bulk, tail, quantile, mean and SD ESS and quantile, mean and SD MCSE with direct sums. Reusing workspaces across one and three chains at 1,024 and 1,027 iterations exercises padding, the omitted middle draw and the fallback for undersized FFT storage.
 
@@ -87,7 +87,7 @@ To run the same suite with the sibling dfft checkout, use the following DMD comm
 dub run --root=examples/dfft --build=release --skip-registry=all --compiler="$l"
 ```
 
-Windows and Ubuntu WSL passed the core and Mir checks with both backends on DMD 2.114.0 and LDC 1.43.0.
+Windows and Ubuntu WSL passed the core and Mir checks with both backends on DMD 2.114.0 and LDC 1.43.0. The release consumer checks direct and FFT-assisted estimates at 1,023, 1,024, 2,048, 2,049 and 2,050 iterations per chain. These cases cover the switching threshold and two different transform sizes.
 
 In isolated Windows consumers, DMD coverage previously showed that the built-in transform ran both without dfft and with dfft present but unselected. Explicit selection ran 44 dfft forward transforms and 11 inverses across those checks. With the revised sizing, a Windows LDC probe with four chains of 2,049 draws recorded 282,624 thread GC bytes at workspace construction, down from 348,160. Repeated workspace-backed summaries used zero additional thread GC bytes.
 

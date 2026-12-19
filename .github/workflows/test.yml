@@ -59,7 +59,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ${{ vars.DFFT_REPOSITORY }}
-          ref: 8f242757fbf835f893d56fc4b295ea3538fd7dcf
+          ref: e2c443236c617a22a1e6c3e7245bd256b0523c8f
           path: dfft
           persist-credentials: false
       - uses: dlang-community/setup-dlang@v2

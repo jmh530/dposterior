@@ -158,7 +158,7 @@ This example assumes at least one chain. For a single estimate, `mcseSd(traces)`
 
 ### Optional dfft backend
 
-The built-in FFT processes two split traces per forward transform. For long, persistent chains, [dfft can further reduce ESS and MCSE computation time](docs/analysis.md#fft-backends). This configuration requires the unreleased two-plan API in the sibling dfft checkout (tested at `8f24275`). With the application, dposterior and dfft in adjacent directories, use the following in the application's `dub.sdl`.
+The built-in FFT processes two split traces per forward transform. For long, persistent chains, [dfft can further reduce ESS and MCSE computation time](docs/analysis.md#fft-backends). This configuration requires the two-plan API in the dfft 0.3.0 development checkout (tested at `e2c4432`). The v0.2.0 tag lacks that API. With the application, dposterior and dfft in adjacent directories, use the following in the application's `dub.sdl`.
 
 ```sdl
 dependency "dposterior" path="../dposterior"
