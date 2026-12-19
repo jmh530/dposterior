@@ -23,6 +23,7 @@ Copyright: 2026 Mir Stat Authors.
 module posterior.diagnostics;
 
 import posterior.internal.spectrum : Spectrum;
+import posterior.internal.quantile : QuantilePosition;
 import std.math : abs, isFinite, isNaN, sqrt, log10, frexp;
 import std.algorithm : min, max, sort;
 import std.mathspecial : normalDistributionInverse;
@@ -445,6 +446,26 @@ double mcseQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work w
     assert(isNaN(mcseQuantile(x, .5)));
 }
 
+@safe pure unittest
+{
+    // The 95th percentile is halfway between adjacent doubles. Rounding
+    // it to the smaller value would include every draw in the upper tail.
+    auto x = new double[][](1, 11);
+    x[0][] = 1;
+    x[0][$ - 1] = 1 + double.epsilon;
+    auto indicator = new double[][](1, 11);
+    indicator[0][] = 0;
+    indicator[0][$ - 1] = 1;
+    const expected = essMean(indicator);
+    assert(essQuantile(x, .95) == expected);
+    assert(essTail(x) == expected);
+    assert(mcseQuantile(x, .95) == double.epsilon / 2);
+    x[0][] *= -1;
+    assert(essQuantile(x, .05) == expected);
+    assert(essTail(x) == expected);
+    assert(mcseQuantile(x, .05) == double.epsilon / 2);
+}
+
 /++
 Estimate split ESS for the probability of visiting a quantile interval.
 Use pooled type 7 quantiles of all draws, including odd middle draws.
@@ -816,9 +837,8 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
     {
         // No draw lies strictly between adjacent order statistics. The lower
         // neighbor gives the same inclusive comparison as the exact quantile.
-        const last = items.length - 1;
-        const lo = p == 0 ? -double.infinity : items[cast(size_t)(p * last)].value;
-        const hi = items[cast(size_t)(upper * last)].value;
+        const lo = p == 0 ? -double.infinity : items[QuantilePosition(total, p).lower].value;
+        const hi = items[QuantilePosition(total, upper).lower].value;
         foreach (item; items)
             if (item.index != size_t.max)
                 values[item.index] = lo < item.value && item.value <= hi ? 1 : 0;
@@ -1130,21 +1150,14 @@ package double tailEss(const(Observation)[] items, double[] values, size_t half,
 private double indicatorEss(const(Observation)[] items, double[] values, size_t half,
     double p, Spectrum fft) @safe pure nothrow @nogc
 {
-    const cutoff = quantile7(items, p);
+    // For an inclusive upper tail use the ceiling rank, for a lower tail
+    // the floor. Comparing values preserves ties even at an integral rank.
+    const q = QuantilePosition(items.length, p);
+    const cutoff = items[p > .5 ? q.upper : q.lower].value;
     foreach (item; items)
         if (item.index != size_t.max)
             values[item.index] = (p > 0.5 ? item.value >= cutoff : item.value <= cutoff) ? 1 : 0;
     return measure!true(values, half, fft);
-}
-
-package double quantile7(const(Observation)[] items, double p) @safe pure nothrow @nogc
-{
-    const h = p * (items.length - 1);
-    const i = cast(size_t)h;
-    if (i == items.length - 1 || items[i].value == items[i + 1].value)
-        return items[i].value;
-    const f = h - i;
-    return (1 - f) * items[i].value + f * items[i + 1].value;
 }
 
 private double score(size_t before, size_t count, size_t n) @safe pure nothrow @nogc

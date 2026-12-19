@@ -5,6 +5,7 @@ and rectangular. Reuse work sequentially, including across parameters.
 module posterior.summary;
 
 import posterior.diagnostics;
+import posterior.internal.quantile : QuantilePosition;
 import posterior.collection : DrawCollection;
 import std.traits : isInstanceOf;
 
@@ -40,6 +41,12 @@ struct Summary
     double tail; /// Tail effective sample size.
     double mcse; /// Mean MCSE.
     double mad; /// 1.4826 times the median absolute deviation, zero for a single draw.
+}
+
+private double quantile7(const(Observation)[] items, double p) @safe pure nothrow @nogc
+{
+    const q = QuantilePosition(items.length, p);
+    return q.interpolate(items[q.lower].value, items[q.upper].value);
 }
 
 // The distances on either side of the median are sorted from the center
@@ -259,6 +266,17 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
     auto x = [[1., 2, 3], [4., 8, 99]];
     auto s = summarizeDraws!(Statistic.median | Statistic.mad)(x);
     assert(s.median == 3.5 && s.mad == 2.9652);
+}
+
+@safe pure unittest
+{
+    auto x = [[1.5, 1.5 + double.epsilon]];
+    double[3] output;
+    const s = summarizeDraws!(Statistic.median | Statistic.mad)(
+        x, McmcWorkspace(2), [.01, .5, .99], output[]);
+    assert(output[] == [1.5, 1.5, 1.5 + double.epsilon]);
+    assert(s.median == output[1]);
+    assert(s.mad == .7413 * double.epsilon);
 }
 
 @safe pure unittest

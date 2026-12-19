@@ -8,6 +8,7 @@ nonfinite data and short scratch produce NaN endpoints or a NaN estimate.
 module posterior.interval;
 
 import posterior.draws : pooled;
+import posterior.internal.quantile : QuantilePosition;
 import std.algorithm : sort, min, max;
 import std.math : isFinite, ceil;
 
@@ -40,12 +41,8 @@ private auto sorted(C, S)(C draws, S supplied)
 
 private double interpolate(const(double)[] x, double p) @safe pure nothrow @nogc
 {
-    const h = p * (x.length - 1);
-    const i = cast(size_t)h;
-    const t = h - i;
-    if (t == 0 || x[i] == x[i + 1])
-        return x[i];
-    return (1 - t) * x[i] + t * x[i + 1];
+    const q = QuantilePosition(x.length, p);
+    return q.interpolate(x[q.lower], x[q.upper]);
 }
 
 /++
@@ -68,6 +65,25 @@ double posteriorQuantile(C, S = typeof(null))(C draws, double p, S scratch = S.i
 @safe pure unittest
 {
     assert(posteriorQuantile([1, 4, 2, 3], .25) == 1.75);
+}
+
+@safe pure unittest
+{
+    auto adjacent = [1.5, 1.5 + double.epsilon];
+    assert(posteriorQuantile(adjacent, .01) == adjacent[0]);
+    assert(posteriorQuantile(adjacent, .99) == adjacent[1]);
+    assert(posteriorQuantile([0x1p52 + 1, 0x1p52 + 2], .25) == 0x1p52 + 1);
+    assert(posteriorQuantile([0x1p-1074, 0x1p-1073], .5) == 0x1p-1073);
+    // Separately rounded half-products can place a lower quantile above
+    // the median when both draws are subnormal.
+    enum unit = 0x1p-1074;
+    auto tiny = [-69. * unit, 98. * unit];
+    assert(posteriorQuantile(tiny, .5 - 0x1p-54) == 14 * unit);
+    assert(posteriorQuantile(tiny, .5) == 14 * unit);
+    enum m = double.max;
+    assert(posteriorQuantile([-m, m], .5) == 0);
+    assert(posteriorQuantile([m / 2, m], .5) == .75 * m);
+    assert(posteriorQuantile([-m, -m / 2], .5) == -.75 * m);
 }
 
 /++
@@ -94,6 +110,13 @@ Interval equalTailed(C, S = typeof(null))(C draws, double mass = .95, S scratch 
 @safe pure unittest
 {
     assert(equalTailed([1, 2, 3, 4], .5) == Interval(1.75, 3.25));
+}
+
+@safe pure unittest
+{
+    auto x = [1.5, 1.5 + double.epsilon];
+    assert(equalTailed(x, .98) == Interval(x[0], x[1]));
+    assert(equalTailed([-0x1p1023, 0x1p1023], .5) == Interval(-0x1p1022, 0x1p1022));
 }
 
 /++
