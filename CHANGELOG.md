@@ -15,6 +15,8 @@ The standalone `dposterior:functional` subpackage provides `bindArgs` for traili
 
 ### Estimation and diagnostics
 
+- Standalone quantile ESS, quantile MCSE, tail ESS and local ESS use partial selection to avoid sorting all draws in common cases. They reuse the existing workspace.
+- Quantile MCSE returns positive zero for equal endpoints, including a mix of positive and negative zeros.
 - Include scaled median absolute deviation in default summaries or request it with `Statistic.mad`. It shares the sorted draws with the median and quantiles.
 - Summarize one quantity or a collection. Compute quantiles, equal-tailed and shortest contiguous intervals, and empirical probabilities. Use `paired` for transformations that preserve chain and iteration alignment.
 - Compute split and rank-normalized R-hat, bulk and tail ESS, ESS and Monte Carlo standard errors for means, standard deviations and quantiles, and per-chain E-BFMI.

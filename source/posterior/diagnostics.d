@@ -431,6 +431,7 @@ Params:
     work = Scratch for all observations. Null allocates temporary GC storage.
 Returns: Half the difference of the bounding order statistics as a double,
     or NaN on invalid input, insufficient space or a constant transformation.
+    Equal endpoints give positive zero, including opposite signed zeros.
 +/
 double mcseQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work work = Work.init)
     if (isChains!Chains && (is(Work == McmcWorkspace) || is(Work == typeof(null))))
@@ -461,6 +462,14 @@ double mcseQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work w
     assert(essTail(x) == essTail(reflected));
     assert(isNaN(essQuantile(x, .5))); // Inclusive lower indicator at the median.
     assert(isNaN(mcseQuantile(x, .5)));
+}
+
+@safe pure unittest
+{
+    auto row = new double[27];
+    foreach (i, ref x; row)
+        x = i % 7 == 0 ? 1 : i % 11 == 0 ? -1 : i % 2 ? -0.0 : 0.0;
+    assert(mcseQuantile([row], .5) is 0.0);
 }
 
 @safe pure unittest
@@ -555,6 +564,34 @@ double essLocal(Chains, Work = typeof(null))(Chains chains, double lower, double
     // Interpolation between adjacent doubles can round below the minimum.
     auto y = [[1.5, 1.5 + double.epsilon, 2., 3., 4., 5.]];
     assert(essLocal(y, 0, .002) == 3);
+}
+
+@safe pure unittest
+{
+    // Compare the standalone paths with a full sort. Both odd middle
+    // draws affect the ranks but neither appears in the split indicators.
+    auto x = new double[][](2, 53);
+    auto indicator = new double[][](2, 53);
+    auto work = McmcWorkspace(106);
+    foreach (c, row; x)
+        foreach (i, ref value; row)
+            value = 0x1p52 + ((i * 41 + c * 17) % 106);
+    auto ordered = x[0] ~ x[1];
+    sort(ordered);
+    foreach (p; [.000001, .05, .5, .95, .999999])
+    {
+        const q = QuantilePosition(ordered.length, p);
+        foreach (c, row; x)
+            foreach (i, value; row)
+                indicator[c][i] = p > .5 ? value >= ordered[q.upper] : value <= ordered[q.lower];
+        assert(essQuantile(x, p, work) == essMean(indicator));
+    }
+    const lo = ordered[QuantilePosition(ordered.length, .25).lower];
+    const hi = ordered[QuantilePosition(ordered.length, .75).lower];
+    foreach (c, row; x)
+        foreach (i, value; row)
+            indicator[c][i] = lo < value && value <= hi;
+    assert(essLocal(x, .25, .75, work) == essMean(indicator));
 }
 
 /++
@@ -757,6 +794,146 @@ private bool constantSquares(const(double)[] x) @safe pure nothrow @nogc
     return count == x.length || count == x.length - count;
 }
 
+// Partition finite observations around a zero-based rank. Move each value
+// with its original split-chain index, including the skipped middle sentinel.
+private void selectRank(Observation[] items, size_t rank) @safe pure nothrow @nogc
+{
+    import std.algorithm : isSorted, reverse, swap;
+
+    assert(rank < items.length);
+    if (isSorted!"a.value < b.value"(items))
+        return;
+    if (isSorted!"a.value > b.value"(items))
+    {
+        reverse(items);
+        return;
+    }
+
+    // Bound the work before falling back to sort on poor partitions.
+    size_t budget = 5 * items.length;
+    while (items.length > 20 && items.length <= budget)
+    {
+        budget -= items.length;
+        // The first and middle draws can both be chain starts. Sample
+        // across the interval and bias the pivot toward the requested rank.
+        double[9] sample = void;
+        const step = items.length / sample.length;
+        const offset = (items.length - (sample.length - 1) * step) / 2;
+        foreach (i; 0 .. sample.length)
+        {
+            const value = items[offset + i * step].value;
+            size_t j = i;
+            while (j && sample[j - 1] > value)
+            {
+                sample[j] = sample[j - 1];
+                --j;
+            }
+            sample[j] = value;
+        }
+        const pivot = sample[1 + rank * 7 / items.length];
+        size_t left = 0, right = items.length;
+        while (left < right)
+        {
+            while (left < right && items[left].value < pivot)
+                ++left;
+            while (left < right && items[right - 1].value > pivot)
+                --right;
+            if (left == right)
+                break;
+            --right;
+            if (left < right)
+                swap(items[left], items[right]);
+            ++left;
+        }
+        if (rank < right)
+            items = items[0 .. right];
+        else if (rank >= left)
+        {
+            items = items[left .. $];
+            rank -= left;
+        }
+        else
+            return; // The two scans met on the pivot.
+    }
+    sort!"a.value < b.value"(items);
+}
+
+@safe pure unittest
+{
+    // Exercise both sides of the small-range cutoff, repeated pivots,
+    // ordered inputs, a center peak and a permutation of distinct values.
+    foreach (n; [20, 21, 64, 129])
+    foreach (pattern; 0 .. 7)
+    {
+        auto input = new Observation[n];
+        foreach (i, ref item; input)
+        {
+            const v = [i, n - i, min(i, n - i), i % 3, i * 37 % n,
+                i == n / 2 ? n : 0, i % 2][pattern];
+            item = Observation(pattern == 6 ? 1 + v * double.epsilon : double(v), i);
+        }
+        auto reference = input.dup;
+        sort!"a.value < b.value"(reference);
+        foreach (k; 0 .. input.length)
+        {
+            auto items = input.dup;
+            selectRank(items, k);
+            assert(items[k].value == reference[k].value);
+            auto seen = new bool[n];
+            foreach (j, item; items)
+            {
+                assert(!seen[item.index] && item == input[item.index]);
+                seen[item.index] = true;
+                assert(j < k ? item.value <= items[k].value : item.value >= items[k].value);
+            }
+        }
+    }
+}
+
+private void selectPair(Observation[] items, size_t i, size_t j) @safe pure nothrow @nogc
+{
+    assert(i <= j && j < items.length);
+    selectRank(items, i);
+    if (i < j)
+        selectRank(items[i + 1 .. $], j - i - 1);
+}
+
+// MCSE endpoints become known only after computing the indicator ESS.
+// Keep its established rank in place, even when both endpoints lie to one side.
+private void selectAround(Observation[] items, size_t rank, size_t i, size_t j)
+    @safe pure nothrow @nogc
+{
+    if (j < rank)
+        selectPair(items[0 .. rank], i, j);
+    else if (i > rank)
+        selectPair(items[rank + 1 .. $], i - rank - 1, j - rank - 1);
+    else
+    {
+        if (i < rank)
+            selectRank(items[0 .. rank], i);
+        if (j > rank)
+            selectRank(items[rank + 1 .. $], j - rank - 1);
+    }
+}
+
+@safe pure unittest
+{
+    auto input = new Observation[101];
+    foreach (i, ref item; input)
+        item = Observation((i * 31) % input.length, i);
+    foreach (rank; [0, 50, 100])
+    foreach (i; [0, 12, 50, 76, 100])
+    foreach (j; [0, 25, 50, 93, 100])
+    {
+        if (i > j)
+            continue;
+        auto items = input.dup;
+        selectRank(items, rank);
+        selectAround(items, rank, i, j);
+        assert(items[rank].value == rank && items[i].value == i && items[j].value == j);
+    }
+}
+
 private double estimate(Estimate which, Chains, Work)(Chains chains, Work supplied,
     double p = 0, double upper = 1)
 {
@@ -833,10 +1010,9 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
         }
     }
 
-    static if (ordered)
-        sort!"a.value < b.value"(items);
     static if (ranked)
     {
+        sort!"a.value < b.value"(items);
         normalScores(items, values);
         const bulk = measure!effective(values, half, work.spectrum);
         static if (which == Estimate.bulk)
@@ -849,13 +1025,22 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
         }
     }
     else static if (which == Estimate.tail)
+    {
+        selectPair(items, indicatorRank(total, .05), indicatorRank(total, .95));
         return tailEss(items, values, half, work.spectrum);
+    }
     else static if (which == Estimate.local)
     {
         // No draw lies strictly between adjacent order statistics. The lower
         // neighbor gives the same inclusive comparison as the exact quantile.
-        const lo = p == 0 ? -double.infinity : items[QuantilePosition(total, p).lower].value;
-        const hi = items[QuantilePosition(total, upper).lower].value;
+        const i = QuantilePosition(total, p).lower;
+        const j = QuantilePosition(total, upper).lower;
+        if (p == 0)
+            selectRank(items, j);
+        else
+            selectPair(items, i, j);
+        const lo = p == 0 ? -double.infinity : items[i].value;
+        const hi = items[j].value;
         foreach (item; items)
             if (item.index != size_t.max)
                 values[item.index] = lo < item.value && item.value <= hi ? 1 : 0;
@@ -863,6 +1048,8 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
     }
     else static if (quant)
     {
+        const rank = indicatorRank(total, p);
+        selectRank(items, rank);
         const ess = indicatorEss(items, values, half, p, work.spectrum);
         static if (which == Estimate.quantile)
             return ess;
@@ -880,6 +1067,10 @@ private double estimate(Estimate which, Chains, Work)(Chains chains, Work suppli
                 return double.nan;
             const i = max(size_t(1), cast(size_t)(lo * total)) - 1;
             const j = min(total, max(size_t(1), cast(size_t)ceil(hi * total))) - 1;
+            selectAround(items, rank, i, j);
+            // The order of tied signed zeros must not set the sign of the error.
+            if (items[i].value == items[j].value)
+                return 0;
             const width = items[j].value - items[i].value;
             return isFinite(width) ? width / 2 : items[j].value / 2 - items[i].value / 2;
         }
@@ -1181,13 +1372,18 @@ package double tailEss(const(Observation)[] items, double[] values, size_t half,
     return isNaN(upper) ? double.nan : min(lower, upper);
 }
 
-private double indicatorEss(const(Observation)[] items, double[] values, size_t half,
-    double p, Spectrum fft) @safe pure nothrow @nogc
+private size_t indicatorRank(size_t count, double p) @safe pure nothrow @nogc
 {
     // For an inclusive upper tail use the ceiling rank, for a lower tail
     // the floor. Comparing values preserves ties even at an integral rank.
-    const q = QuantilePosition(items.length, p);
-    const cutoff = items[p > .5 ? q.upper : q.lower].value;
+    const q = QuantilePosition(count, p);
+    return p > .5 ? q.upper : q.lower;
+}
+
+private double indicatorEss(const(Observation)[] items, double[] values, size_t half,
+    double p, Spectrum fft) @safe pure nothrow @nogc
+{
+    const cutoff = items[indicatorRank(items.length, p)].value;
     foreach (item; items)
         if (item.index != size_t.max)
             values[item.index] = (p > 0.5 ? item.value >= cutoff : item.value <= cutoff) ? 1 : 0;
