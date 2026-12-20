@@ -4,31 +4,33 @@ Analyze posterior draws in D with Phobos alone. Start with native arrays, indepe
 
 ## Installation
 
-To install dposterior 0.1.0 from DUB, choose one of the following configurations for your project's `dub.sdl`. If the release is unavailable or you want to use a checkout, [run locally](#run-locally).
+DPosterior uses [BSD-3-Clause](#license) starting with 0.1.1. The examples below use `~>0.1.1` to exclude version 0.1.0, which uses Apache-2.0.
+
+Choose one configuration for your project's `dub.sdl`. If 0.1.1 is unavailable on DUB, [run locally](#run-locally) from this checkout.
 
 For the standalone core, use
 
 ```sdl
-dependency "dposterior" version="~>0.1.0"
+dependency "dposterior" version="~>0.1.1"
 ```
 
 For the core with Mir ndslice support, use
 
 ```sdl
-dependency "dposterior:mir" version="~>0.1.0"
+dependency "dposterior:mir" version="~>0.1.1"
 ```
 
 For [argument binding](#binding-arguments) alone, use the standalone subpackage. Add the core dependency as well if you want to bind arguments to posterior estimators.
 
 ```sdl
-dependency "dposterior:functional" version="~>0.1.0"
+dependency "dposterior:functional" version="~>0.1.1"
 ```
 
 To combine Mir with the [optional dfft backend](#optional-dfft-backend), use all four lines. DUB needs the direct core dependency to apply the configuration. For dfft without Mir, omit only the `dposterior:mir` line.
 
 ```sdl
-dependency "dposterior" version="~>0.1.0"
-dependency "dposterior:mir" version="~>0.1.0"
+dependency "dposterior" version="~>0.1.1"
+dependency "dposterior:mir" version="~>0.1.1"
 dependency "dfft" version="~>0.3.0"
 subConfiguration "dposterior" "dfft"
 ```
@@ -298,4 +300,4 @@ Run `dub test` for the core and `dub test :mir` for the adapter. Generate module
 
 ## License
 
-dposterior is distributed under [Apache-2.0](LICENSE). The shared result implementation in [posterior.result](source/posterior/result.d) contains code adapted from DStan and retains its BSD-3-Clause notice. See [third-party notices](THIRD_PARTY_NOTICES.md) for the full terms for that code.
+DPosterior uses the [BSD 3-Clause License](LICENSE). The shared result implementation in [posterior.result](source/posterior/result.d) retains the [original DStan notice](THIRD_PARTY_NOTICES.md). The [v0.1.0 release](https://github.com/jmh530/dposterior/blob/v0.1.0/LICENSE) remains under Apache-2.0.
