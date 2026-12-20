@@ -158,19 +158,19 @@ This example assumes at least one chain. For a single estimate, `mcseSd(traces)`
 
 ### Optional dfft backend
 
-The built-in FFT processes two split traces per forward transform. For long, persistent chains, [dfft can further reduce ESS and MCSE computation time](docs/analysis.md#fft-backends). This configuration requires the two-plan API in the dfft 0.3.0 development checkout (tested at `e2c4432`). The v0.2.0 tag lacks that API. With the application, dposterior and dfft in adjacent directories, use the following in the application's `dub.sdl`.
+The built-in FFT processes two split traces per forward transform. For long, persistent chains, [dfft can further reduce ESS and MCSE computation time](docs/analysis.md#fft-backends). DUB can fetch [dfft 0.3.0](https://code.dlang.org/packages/dfft) from the registry. For an application next to a local dposterior checkout, add the following to the application's `dub.sdl`.
 
 ```sdl
 dependency "dposterior" path="../dposterior"
-dependency "dfft" path="../dfft"
+dependency "dfft" version="~>0.3.0"
 subConfiguration "dposterior" "dfft"
 ```
 
 Keep the direct `dposterior` dependency even when using `dposterior:mir` so DUB applies the configuration. Adding dfft alone leaves the built-in FFT selected.
 
-Pass `McmcWorkspace(totalDraws, iterationsPerChain)` to the usual diagnostics or summaries. Both backends start with direct lag sums and switch to an FFT only for sufficiently long lag sequences. The one-argument workspace always uses direct sums. The default build uses its own FFT and needs no dfft checkout.
+Pass `McmcWorkspace(totalDraws, iterationsPerChain)` to the usual diagnostics or summaries. Both backends start with direct lag sums and switch to an FFT only for sufficiently long lag sequences. The one-argument workspace always uses direct sums. The default build uses its own FFT and has no dfft dependency.
 
-Run `dub run --root=examples/dfft --build=release --skip-registry=all` to [compare the results with direct sums](examples/dfft/app.d).
+Run `dub run --root=examples/dfft --build=release` to [compare the results with direct sums](examples/dfft/app.d).
 
 ### Optional Mir adapter
 

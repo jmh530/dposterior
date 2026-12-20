@@ -24,7 +24,7 @@ The standalone `dposterior:functional` subpackage provides `bindArgs` for traili
 - Use `relativeEss` to express any ESS estimate per draw retained after splitting.
 - Include ties in the corresponding lower or upper tail and use squared deviations for SD diagnostics, following R posterior 1.8.1.
 - Reuse `McmcWorkspace` for repeated analysis and optionally allocate FFT buffers for persistent chains. Batch summaries reject insufficient workspace or mismatched output lengths before writing results.
-- Process two split traces per forward transform in the built-in FFT with no extra workspace. Select the optional `dfft` configuration for further acceleration on persistent chains.
+- Process two split traces per forward transform in the built-in FFT with no extra workspace. Select the optional `dfft` configuration with the DUB package `dfft ~>0.3.0` for further acceleration on persistent chains.
 
 ### Getting started
 

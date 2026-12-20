@@ -17,6 +17,8 @@ jobs:
           compiler: ${{ matrix.dc }}
       - name: Test the standalone core without registry access
         run: dub test --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Run the standalone release consumer without registry access
+        run: dub run --root=examples/core --build=release --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Test argument binding without registry access
         run: dub test :functional --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Check argument binding with quantile estimators
@@ -27,6 +29,8 @@ jobs:
         run: python tests/sd.py --compiler "${{ env.DC }}"
       - name: Run the posterior analysis example
         run: dub run --root=examples/analysis --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Run the release consumer with dfft from the DUB registry
+        run: dub run --root=examples/dfft --build=release "--compiler=${{ env.DC }}"
       - name: Test the Mir adapter
         run: dub test :mir "--compiler=${{ env.DC }}"
       - name: Check borrowed views with DIP1000
@@ -43,34 +47,15 @@ jobs:
           dub test --d-version=PosteriorDIP1008 --skip-registry=all "--compiler=${{ env.DC }}"
           dub test :functional --d-version=PosteriorDIP1000 --skip-registry=all "--compiler=${{ env.DC }}"
           dub test :mir --d-version=PosteriorDIP1008 "--compiler=${{ env.DC }}"
-
-  dfft:
-    # The two-plan API is not yet released. See docs/validation.md.
-    if: vars.DFFT_REPOSITORY != ''
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        dc: [dmd-2.114.0, ldc-1.43.0]
-    steps:
-      - uses: actions/checkout@v4
+      - name: Check out dfft v0.3.0 for direct compiler tests
+        uses: actions/checkout@v4
         with:
-          path: dposterior
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.DFFT_REPOSITORY }}
-          ref: e2c443236c617a22a1e6c3e7245bd256b0523c8f
-          path: dfft
+          repository: jmh530/dfft
+          ref: f1121a3a1150aef4a36ef2f69e408f8b08a1797d
+          path: build/dfft-0.3.0
           persist-credentials: false
-      - uses: dlang-community/setup-dlang@v2
-        with:
-          compiler: ${{ matrix.dc }}
-      - name: Check the dfft consumer configuration
-        working-directory: dposterior
-        run: dub run --root=examples/dfft --build=release --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Test the core with the dfft backend
-        working-directory: dposterior
         shell: pwsh
         run: |
           $flag = if ('${{ matrix.dc }}' -like 'ldc-*') { '--d-version=DPosteriorDfft' } else { '-version=DPosteriorDfft' }
-          & $env:DC -i -Isource "-I../dfft/source" -unittest -main -preview=dip1000 $flag -run source/posterior/package.d
+          & $env:DC -i -Isource "-Ibuild/dfft-0.3.0/source" -unittest -main -preview=dip1000 $flag -run source/posterior/package.d

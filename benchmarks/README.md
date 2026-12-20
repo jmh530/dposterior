@@ -43,7 +43,7 @@ void main()
 
 ## Paired FFT backends
 
-The [FFT driver](fft.py) extends the [persistence benchmark](source/persistence.d) with a separate [worker](fft.d) for each mode. It uses Python 3 and LDC directly so the native and optional configurations can run side by side without changing the DUB project. Run from the repository root with a local dfft checkout. The commands below use PowerShell and Ubuntu WSL and assume logical CPU 2 is available.
+The [FFT driver](fft.py) extends the [persistence benchmark](source/persistence.d) with a separate [worker](fft.d) for each mode. It uses Python 3 and LDC directly so the native and optional configurations can run side by side without changing the DUB project. Run from the repository root with the path to the dfft source tree. For current comparisons use the [v0.3.0 release](https://github.com/jmh530/dfft/releases/tag/v0.3.0) or the package directory resolved by DUB. The timings below retain their original revisions. The commands below use PowerShell and Ubuntu WSL and assume logical CPU 2 is available.
 
 ```powershell
 $ldc = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'

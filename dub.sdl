@@ -11,6 +11,6 @@ subPackage "functional"
 configuration "library" {
 }
 configuration "dfft" {
-    dependency "dfft" version="*" optional=true
+    dependency "dfft" version="~>0.3.0" optional=true
     versions "DPosteriorDfft"
 }
