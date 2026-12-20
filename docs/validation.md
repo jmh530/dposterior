@@ -111,7 +111,7 @@ python tests/fft_fit.py $ldc "$repos/cmdstand" "$repos/dfft"
 wsl -d Ubuntu -- python3 tests/fft_fit.py $ubuntu "$linux/cmdstand" "$linux/dfft"
 ```
 
-DPosterior `bb53157`, CmdStanD `d279c4b` and dfft `8f24275` passed on Windows x64 and Ubuntu WSL with LDC 1.43.0 (LLVM 22.1.8). Each build uses `-i -preview=dip1000 -cov` in a fresh directory under `build/fft`. Only the second adds the dfft import path and `--d-version=DPosteriorDfft`. The runner checks positive line hits in `internal/spectrum.d` for the native transform or both dfft calls across the run. It depends on the call-site spellings and LDC listing format. The [DUB example](../examples/dfft/dub.sdl) covers package selection separately.
+DPosterior `bb53157`, CmdStanD `d279c4b` and dfft `8f24275` passed on Windows x64 and Ubuntu WSL with LDC 1.43.0 (LLVM 22.1.8). Each build uses `-i -preview=dip1000 -cov` in a fresh directory under `build/fft`. Only the second adds the dfft import path and `--d-version=DPosteriorDfft`. The runner uses relative paths where possible to keep Windows coverage filenames short. It checks positive line hits in `internal/spectrum.d` for the native transform or both dfft calls across the run. It depends on the call-site spellings and LDC listing format. The [DUB example](../examples/dfft/dub.sdl) covers package selection separately.
 
 [The probe](../tests/fft_fit.d) calls `readSampleFit` and passes `fit.variable("theta").series` directly to diagnostics. It checks identity with each chain's sampling column, phase lengths and values at the warmup boundary of the thinned Bernoulli fixture. Synthetic ramps retain two negative warmup sentinels per chain. The probe checks every sampling value and the pooled sampling mean after analysis.
 

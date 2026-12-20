@@ -1,6 +1,7 @@
 """Verify FFT execution on borrowed CmdStanD columns with LDC coverage."""
 
 import argparse
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -10,12 +11,18 @@ root = Path(__file__).resolve().parents[1]
 
 
 def check(ldc, cmdstand, dfft, directory):
+    def source_path(path):
+        # LDC embeds source paths in coverage filenames. Keep them short on Windows.
+        if path.drive == directory.drive:
+            return os.path.relpath(path, directory)
+        return path
+
     exe = directory / ("fit.exe" if sys.platform == "win32" else "fit")
-    flags = ["-i", "-cov", "-preview=dip1000", f"-I{root / 'source'}",
-             f"-I{cmdstand / 'source'}"]
+    flags = ["-i", "-cov", "-preview=dip1000", f"-I{source_path(root / 'source')}",
+             f"-I{source_path(cmdstand / 'source')}"]
     if dfft:
-        flags.extend(["--d-version=DPosteriorDfft", f"-I{dfft / 'source'}"])
-    subprocess.run([ldc, *flags, f"-of={exe}", root / "tests/fft_fit.d"],
+        flags.extend(["--d-version=DPosteriorDfft", f"-I{source_path(dfft / 'source')}"])
+    subprocess.run([ldc, *flags, f"-of={exe}", source_path(root / "tests/fft_fit.d")],
                    cwd=directory, check=True)
     fixture = cmdstand / "tests/fixtures/bernoulli-2.39.0.csv"
     subprocess.run([exe, fixture], cwd=directory, check=True)
