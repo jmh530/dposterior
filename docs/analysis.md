@@ -6,7 +6,7 @@ The contract is structural. A scalar matrix has `x.length` chains and each `x[c]
 
 ### Reusing a column layout
 
-For repeated fits with the same flattened names and column order, build the index once. Each binding validates the dimensions and retains its own data slice. The layout retains no draw buffers.
+For repeated fits with the same flattened names and column order, build the index once. Each binding validates the dimensions and retains its own data slice. The layout retains no draw buffers. Both `DrawLayout` and `Draws` accept repeated names. Exact name lookup uses the first matching column. For example, with names `["x", "x"]`, `fit["x"]` selects column zero and `fit[1]` selects the second column.
 
 ```d
 auto layout = DrawLayout(["theta", "beta.1", "beta.2"]);
@@ -49,7 +49,11 @@ auto means = summarizeDraws!(Statistic.moments)(selected);
 
 `chainCount` and chain order stay fixed. `iterationCount`, `drawCount` and `savedRow(i)` describe the selected phase. `savedWarmup` always describes the backing data. It counts retained rows, even if more warmup iterations were run. Zero means no warmup data are available. Either phase may be empty, in which case each chain still exists and estimates for it are undefined. Switching phases preserves the variable selection and leaves earlier views unchanged. Phase selection is part of the type so each representation can expose its native matrix. Branch before calling the estimator if the phase depends on a runtime option.
 
-Names are optional. For named data, construction copies the name descriptors and builds a lookup table. Names must be nonempty and unique. `select` allocates new metadata in requested order. Unknown names, duplicate selections and inconsistent shapes throw exceptions. Unnamed collections use zero-based indexing. `length` equals `variableCount`. The position of each output of `summarizeDraws(collection)` corresponds to that position in the collection. For repeated calls use `summarizeParameters(collection, work, output)` with capacity for `collection.drawCount` observations per scalar. Phase changes and numeric indexing require no new buffers.
+`asDraws` and `fromPhases` always support zero-based numeric indexing. For named access, supply one distinct, nonempty name per variable. Inconsistent shapes or invalid names cause an exception. These adapters copy the name descriptors and build a lookup table when names are supplied. Phase changes and numeric indexing require no new buffers.
+
+For all variables in their original order, pass the collection directly to `summarizeDraws(collection)`. The result has one entry per variable in that order. `collection.length` equals `collection.variableCount`. Use `select` to subset or reorder variables. It allocates new metadata and shares the observations. Empty requests, unknown names and duplicate selections throw exceptions.
+
+For repeated calculations, build the selection once and call `summarizeParameters(selected, work, output)` with one output slot per selected variable and workspace capacity for `selected.drawCount` observations per scalar. The same workspace serves every variable.
 
 For `fromPhases(samples, warmup, names)` each argument before names is an array of scalar matrices in the same variable and chain order. Keep both arrays of matrix descriptors and their backing data stable for the view lifetime. Single phases return the original matrix type. The combined phase uses lazy row indexing with a boundary at `savedWarmup` within **each** chain. It reads as doubles. There is no contiguous slice spanning two independent buffers. In contrast, a Mir cube produces a native Mir slice in every phase, with its original strides and mutability.
 

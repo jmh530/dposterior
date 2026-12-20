@@ -4,7 +4,7 @@ Analyze posterior draws in D with Phobos alone. Start with native arrays, indepe
 
 ## Installation
 
-Until 0.1.0 is published, use the local setup below. Once the release is available, choose the dependencies you need in your project's `dub.sdl`.
+Until 0.1.0 is published, [run locally](#run-locally). After publication, choose the matching configuration below for your project's `dub.sdl`.
 
 For the standalone core, use
 
@@ -18,7 +18,20 @@ For the core with Mir ndslice support, use
 dependency "dposterior:mir" version="~>0.1.0"
 ```
 
-The optional `dposterior:functional` subpackage provides [argument binding](#binding-arguments). It works independently of both the core and Mir.
+For [argument binding](#binding-arguments) alone, use the standalone subpackage. Add the core dependency as well if you want to bind arguments to posterior estimators.
+
+```sdl
+dependency "dposterior:functional" version="~>0.1.0"
+```
+
+To combine Mir with the [optional dfft backend](#optional-dfft-backend), use all four lines. DUB needs the direct core dependency to apply the configuration. For dfft without Mir, omit only the `dposterior:mir` line.
+
+```sdl
+dependency "dposterior" version="~>0.1.0"
+dependency "dposterior:mir" version="~>0.1.0"
+dependency "dfft" version="~>0.3.0"
+subConfiguration "dposterior" "dfft"
+```
 
 ## Run locally
 
@@ -107,7 +120,7 @@ void main()
 }
 ```
 
-Use exact flattened names such as `draws["beta.1"]` with this adapter. For standalone data in the same order, use `asDraws(values, [chains, savedRows, columns], names, savedWarmup)`.
+Use distinct, nonempty flattened names such as `draws["beta.1"]` with this adapter. For standalone data in the same order, use `asDraws(values, [chains, savedRows, columns], names, savedWarmup)`.
 
 ### Shared Draws
 
@@ -124,7 +137,11 @@ auto selected = fit.select("theta", "sigma");
 auto results = summarizeDraws(selected);  // results[i] corresponds to selected.names[i]
 ```
 
-`Draws` builds one name index. Copies, phase changes and Mir conversions share it. A selection allocates its own index. `summarizeDraws(fit)` returns one summary per flattened column in `fit.names` order, including diagnostics. Use `fit.select("beta", "sigma")` to expand a vector followed by a scalar. A group requires contiguous one-based dotted coordinates in first-index-fastest order. For example, `fit["beta"].component(0)` and `fit["beta.1"]` identify the same scalar. Pass a scalar to `rhat` or `summarizeDraws`. A variable’s `length` always counts chains. Scalar indexing of an entire group throws an exception. Use `summarizeDraws(fit.select("beta"))` for all components, or `fit["beta"].component(0)` for one. Missing or misordered groups remain available by exact column name.
+`Draws` builds one name index. Copies, phase changes and Mir conversions share it. If a name occurs more than once, lookup returns the first matching column. Use a numeric index to access later matches.
+
+For all columns, call `summarizeDraws(fit)` directly. This returns one summary per flattened column in `fit.names` order, including diagnostics. A selection allocates its own index, so reuse it when analyzing the same subset repeatedly.
+
+Use `fit.select("beta", "sigma")` to expand a vector followed by a scalar. A group requires contiguous one-based dotted coordinates in first-index-fastest order. For example, `fit["beta"].component(0)` and `fit["beta.1"]` identify the same scalar. Pass a scalar to `rhat` or `summarizeDraws`. A variable’s `length` always counts chains. Scalar indexing of an entire group throws an exception. Use `summarizeDraws(fit.select("beta"))` for all components, or `fit["beta"].component(0)` for one. Missing or misordered groups remain available by exact column name.
 
 For compiler-checked `@nogc` access through `fit["theta"]`, see [named access and DIP1008](docs/analysis.md#named-access-and-nogc). The preview is optional.
 
