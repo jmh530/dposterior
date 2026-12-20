@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-20)
 
 Initial release of dposterior, a D library for analyzing posterior draws. The core depends only on Phobos. The optional `dposterior:mir` package adds Mir ndslice support.
 
