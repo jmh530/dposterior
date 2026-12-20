@@ -1,20 +1,23 @@
-# Reproducing the local checks
+# Checking DPosterior results
 
-Run the commands from the DPosterior checkout root. Check the compiler paths and version banners on your machine.
+[Back to DPosterior](../README.md) · [Windows](#windows) · [Ubuntu](#ubuntu) · [Numerical checks](#numerical-evidence) · [Client checks](#real-client-representations) · [Release history](#release-history)
 
-## Local checks for 0.1.0
+For routine builds and tests, start with [Contributing](../CONTRIBUTING.md). The checks here reproduce numerical comparisons, exercise optional integrations and record the versions used for past results. Run commands from the repository root and adjust compiler and cache paths for your machine.
 
-The release audit used DUB 1.42.0 on Windows and 1.36.0 on Ubuntu.
+## Public package checks for 0.1.1
 
-DMD 2.114.0 and LDC 1.43.0 passed the core, functional and Mir suites on Windows x64 and Ubuntu x86-64 under WSL using a Git archive of `2e26c51`. Each run started with an empty DUB home. The standalone release example ran offline with only DPosterior in its dependency graph. The optional FFT example fetched dfft 0.3.0 from DUB. Both compilers also passed the [client checks](#real-client-representations), including the adapter for published DStan v0.2.0 and a separate probe with the shared Draws draft.
+On Windows x64 and Ubuntu x86-64 under WSL, DMD 2.114.0 and LDC 1.43.0 each built and ran five standalone applications against [DPosterior 0.1.1](https://code.dlang.org/packages/dposterior). Each compiler and platform started with an empty DUB home. The applications had fresh selections and no local package registrations.
 
-On each platform and compiler, five applications resolved `~>0.1.0` against the archive registered **locally** as `0.1.0`. The core and functional consumers selected only DPosterior. The other consumers exercised Mir, dfft and both together. The Mir graph included mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1.
+To check public package resolution, use the [installation recipes](usage.md#installation) in separate DUB applications. Set the version of each DPosterior dependency to `0.1.1` and run `dub run`. DUB may select newer versions of optional packages and their dependencies. To reproduce the dependency selections from the release, match the versions in each application's `dub.selections.json` to the table below and rerun the application.
 
-These checks cover local package resolution. To verify the published release, check hosted CI on the release commit and run the [0.1.0 installation examples](https://github.com/jmh530/dposterior/blob/v0.1.0/README.md#installation) with fresh DUB homes, no local registrations or path dependencies, and no existing `dub.selections.json` files. To test that exact release, replace `~>0.1.0` with `0.1.0` in each DPosterior dependency.
+| Consumer | Packages selected in addition to DPosterior |
+| --- | --- |
+| Core or functional | None |
+| Mir | mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1 |
+| dfft | dfft 0.3.0 |
+| Mir with dfft | Both sets of optional packages |
 
-### Earlier review
-
-The Ubuntu module counts and the direct LDC link failure on Windows reported below come from an earlier review of `4b75367` with local changes. That review used DUB 1.42.0, DMD 2.114.0 and LDC 1.43.0 (LLVM 22.1.8).
+The core consumer exercised `DrawLayout.bind`, named selection and summaries. The FFT consumers compared accelerated estimates with direct lag sums. The [hosted tests](https://github.com/jmh530/dposterior/actions/runs/50658995458) ran on the release commit. The GitHub source archive matched all 52 tagged files after line-ending normalization.
 
 ## Windows
 
@@ -53,8 +56,6 @@ dub build :mir --build=release --compiler="$l" --skip-registry=all
 dub build :mir --build=docs --compiler="$d" --skip-registry=all
 ```
 
-Both tests and consumers passed with both compilers, as did LDC release builds and DMD documentation generation. DUB listed only example-core and dposterior for the isolated consumer. The optional graph added dposterior:mir, mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1. Silly appears through an alternative mir-algorithm configuration and was absent from the selected build steps. The optional cache here was a project-local copy of the released packages. No sibling overrides. LDC reports an LLVM_version deprecation in released mir-core. In this Windows environment a direct LDC link crashed even on an empty main. DUB's separate compile and link steps worked throughout.
-
 For instrumented core tests use the following process-local flags. Include `-unittest` because DFLAGS overrides DUB's test build settings.
 
 ```powershell
@@ -75,11 +76,13 @@ try {
 python tests/normal.py
 ```
 
-The `PosteriorDIP1008` test version requires the DIP1008 preview. It compiles `@safe pure @nogc` functions covering named access, component selection, summaries, R-hat and Mir views and tests their failure paths. The suite exercises `@safe pure nothrow @nogc` consumers with caller storage. DMD also type-checked the Mir tests with both previews. A negative DMD DIP1000 check rejected returning `drawColumn(local[], [2,6,1], 0)` from an `@safe` function with a local `double[12]`. The client test checks allocation-free consumption after client lookup and workspace creation. These are compiler checks, not process heap profiles.
+The `PosteriorDIP1008` test version requires the DIP1008 preview. It compiles `@safe pure @nogc` functions covering named access, component selection, summaries, R-hat and Mir views and tests their failure paths. The suite exercises `@safe pure nothrow @nogc` consumers with caller storage.
+
+DMD also type-checked the Mir tests with both previews. A negative DMD DIP1000 check rejected returning `drawColumn(local[], [2,6,1], 0)` from an `@safe` function with a local `double[12]`. The client test checks allocation-free consumption after client lookup and workspace creation. These are compiler checks, not process heap profiles.
 
 ## Ubuntu
 
-The following direct builds keep Linux artifacts separate. Point the package paths at the prepared source directories. Both compilers passed nine core modules and ten with the adapter. No Windows versus Linux timing comparison was made.
+The following direct builds keep Linux artifacts separate. Point the package paths at the prepared source directories. See [earlier results](#earlier-review) for historical module counts.
 
 ```bash
 set -e
@@ -107,7 +110,7 @@ CI runs the standalone core tests and release consumer with registry access disa
 
 The default core suite checks every lag for one, two and three traces. It compares bulk, tail, quantile, mean and SD ESS and quantile, mean and SD MCSE with direct sums. Reusing workspaces across one and three chains at 1,024 and 1,027 iterations exercises padding, the omitted middle draw and the fallback for undersized FFT storage.
 
-To repeat the registry check locally, run the consumer first, then use DUB's resolved source directory for the core tests. These commands use the compiler paths defined above.
+To repeat the registry check locally, run the consumer first, then use DUB's resolved source directory for the core tests. In PowerShell, set `$d` and `$l` to the compiler paths in the [Windows example](#windows).
 
 ```powershell
 foreach ($cc in $d,$l) {
@@ -123,7 +126,9 @@ Windows and Ubuntu WSL passed the core and Mir checks with both backends on DMD 
 
 The release consumer checks direct and FFT-assisted estimates at 1,023, 1,024, 2,048, 2,049 and 2,050 iterations per chain. These cases cover the switching threshold and two different transform sizes.
 
-In isolated Windows consumers, DMD coverage previously showed that the built-in transform ran both without dfft and with dfft present but unselected. Explicit selection ran 44 dfft forward transforms and 11 inverses across those checks. With the revised sizing, a Windows LDC probe with four chains of 2,049 draws recorded 282,624 thread GC bytes at workspace construction, down from 348,160. Repeated workspace-backed summaries used zero additional thread GC bytes.
+In isolated Windows consumers, DMD coverage previously showed that the built-in transform ran both without dfft and with dfft present but unselected. Explicit selection ran 44 dfft forward transforms and 11 inverses across those checks.
+
+With the revised sizing, a Windows LDC probe with four chains of 2,049 draws recorded 282,624 thread GC bytes at workspace construction, down from 348,160. Repeated workspace-backed summaries used zero additional thread GC bytes.
 
 ### Borrowed CmdStanD columns with both backends
 
@@ -138,7 +143,9 @@ python tests/fft_fit.py $ldc "$repos/cmdstand" "$repos/dfft"
 wsl -d Ubuntu -- python3 tests/fft_fit.py $ubuntu "$linux/cmdstand" "$linux/dfft"
 ```
 
-DPosterior `bb53157`, CmdStanD `d279c4b` and dfft `8f24275` passed on Windows x64 and Ubuntu WSL with LDC 1.43.0 (LLVM 22.1.8). Each build uses `-i -preview=dip1000 -cov` in a fresh directory under `build/fft`. Only the second adds the dfft import path and `--d-version=DPosteriorDfft`. The runner uses relative paths where possible to keep Windows coverage filenames short. It checks positive line hits in `internal/spectrum.d` for the native transform or both dfft calls across the run. It depends on the call-site spellings and LDC listing format. The [DUB example](../examples/dfft/dub.sdl) covers package selection separately.
+DPosterior `bb53157`, CmdStanD `d279c4b` and dfft `8f24275` passed on Windows x64 and Ubuntu WSL with LDC 1.43.0 (LLVM 22.1.8). Each build uses `-i -preview=dip1000 -cov` in a fresh directory under `build/fft`. Only the second adds the dfft import path and `--d-version=DPosteriorDfft`.
+
+The runner uses relative paths where possible to keep Windows coverage filenames short. It checks positive line hits in `internal/spectrum.d` for the native transform or both dfft calls across the run. It depends on the call-site spellings and LDC listing format. The [DUB example](../examples/dfft/dub.sdl) covers package selection separately.
 
 [The probe](../tests/fft_fit.d) calls `readSampleFit` and passes `fit.variable("theta").series` directly to diagnostics. It checks identity with each chain's sampling column, phase lengths and values at the warmup boundary of the thinned Bernoulli fixture. Synthetic ramps retain two negative warmup sentinels per chain. The probe checks every sampling value and the pooled sampling mean after analysis.
 
@@ -148,34 +155,62 @@ DPosterior `bb53157`, CmdStanD `d279c4b` and dfft `8f24275` passed on Windows x6
 | Ramp | 4 | 2 | 2,048 | 6.09200028 |
 | Ramp | 4 | 2 | 2,049 | 6.09199345 |
 
-With direct and FFT-enabled workspaces, `summarizeDraws` agreed exactly on mean, SD and R-hat. Bulk and tail ESS, `essMean` and `mcseMean` agreed within relative tolerance 1e−11. The comparison compiles under `@safe pure nothrow @nogc`. Parsing and workspace setup allocate separately. This checks saved CSV consumption without running a sampler. The direct reference shares DPosterior's estimators. See [paired timings](../benchmarks/README.md#paired-fft-backends) for optimized runs without coverage.
+With direct and FFT-enabled workspaces, `summarizeDraws` agreed exactly on mean, SD and R-hat. Bulk and tail ESS, `essMean` and `mcseMean` agreed within relative tolerance 1e−11. The comparison compiles under `@safe pure nothrow @nogc`.
+
+Parsing and workspace setup allocate separately. This checks saved CSV consumption without running a sampler. The direct reference shares DPosterior's estimators. See [paired timings](../benchmarks/README.md#paired-fft-backends) for optimized runs without coverage.
 
 ## Numerical evidence
 
-- For local ESS, `tests/reference.R` computes pooled type 7 cutoffs, constructs a binary matrix and passes it to `ess_mean`. The four-chain modular fixtures give 359.645591405788 for the second quartile at 100 iterations and 266.187126097708 for the central 90% at 101 iterations. The odd case includes all observations in the cutoffs before dropping the middle iteration of each chain for ESS.
-- R 4.3.3 with posterior 1.8.1 regenerated the nine original matrices. Inputs use modular arithmetic, explicit shifts, scale changes, ramps, ties and constants. The matrix in R is transposed relative to the D indexing convention. On both Windows compilers the worst absolute difference divided by max(1, absolute reference) was 1.7512880154100908e−15 across 51 finite values. The other three agreed on NaN or positive infinity. The regression bound of 2e−12 allows accumulated rounding across hundreds of terms and R's FFT. No general error bound near a truncation change is implied.
-- Install [posterior 1.8.1](https://github.com/cran/posterior/blob/1.8.1/R/convergence.R) to run the pinned reference script. It checks inclusive upper indicators and squared deviations directly. For 20 alternating binary draws, tail ESS is 10 and the 95th percentile MCSE is zero. On the four 100-row modular chains, switching from the 1.5.0 convention changes upper indicator ESS from 365.592442742874 to 375.426069818910. Absolute versus squared deviation ESS changes from 307.745826347627 to 290.740007449909. SD MCSE is 0.745160622649. Quantile MCSE at .05, .25, .5 and .95 is 1.5, 2.5, 2.5 and 1.5. Checks use exact expected order-statistic gaps and scaled tolerances of order 1e−12 or tighter for smooth estimates.
-- The two-million-draw binary stress case gives bulk ESS 1,000,000. Flipping just the second observation reaches 12,602,059.991327962, the cap. R warns as expected. First-pair cancellation previously changed this decision. The guarded evaluation uses the sum of squared adjacent sums including zero endpoints. The guard scales with the number of terms and double epsilon. It triggers recomputation, never clipping a correlation to zero.
-- The standalone Python oracle uses 760 decimal digits, Gauss–Legendre π and Newton refinement against an integrated exponential series. Extra digits absorb cancellation down to the smallest positive binary64 probability. Tests compare central, extreme and reflected rank inputs within a few binary64 rounding units. The optional score benchmark checks all 4,000 ranks against Mir.
-- Independent checks include E-BFMI 5/(14/3) for energies 1, 2, 4, explicit lag products, order statistics, interval ties, paired counts, chain permutations, affine rescaling and monotone rank transformations. The [performance study](../benchmarks/README.md) compares direct, accelerated and client ESS.
+Use [the R reference script](../tests/reference.R) with posterior 1.8.1 for the diagnostic comparisons. The [Python reference](../tests/normal.py) checks the inverse normal calculation separately.
+
+### Comparisons with R posterior
+
+The nine reference matrices cover shifts, changes in scale, ramps, ties and constants. The R script uses iterations as rows and chains as columns. DPosterior uses the opposite order. With R 4.3.3 and [posterior 1.8.1](https://github.com/cran/posterior/blob/1.8.1/R/convergence.R), both Windows compilers agreed with R on all three nonfinite results. Across 51 finite values, the largest absolute difference divided by `max(1, abs(reference))` was 1.7512880154100908e−15.
+
+The regression tolerance of 2e−12 allows for accumulated rounding and R's FFT. It does not bound the error when a small change in correlation changes the truncation lag.
+
+Two conventions changed between posterior 1.5.0 and 1.8.1. The table shows their effect on four chains of 100 draws generated with modular arithmetic.
+
+| Estimate | Earlier convention | Current convention |
+| --- | --- | --- |
+| Upper-tail ESS | 365.592442742874 | 375.426069818910 with inclusive ties |
+| SD ESS | 307.745826347627 with absolute deviations | 290.740007449909 with squared deviations |
+
+For the same chains, SD MCSE is 0.745160622649. Quantile MCSE at probabilities 0.05, 0.25, 0.5 and 0.95 is 1.5, 2.5, 2.5 and 1.5, respectively. For 20 alternating binary draws, tail ESS is 10 and the 95th percentile MCSE is zero. Tests use exact order-statistic gaps and scaled tolerances around 1e−12 or tighter for smooth estimates.
+
+For local ESS, `tests/reference.R` computes pooled type 7 cutoffs, constructs a binary matrix and passes it to `ess_mean`. The four-chain modular fixtures give 359.645591405788 for the second quartile at 100 iterations and 266.187126097708 for the central 90% at 101 iterations. The odd case includes all observations in the cutoffs before dropping the middle iteration of each chain for ESS.
+
+### Stress tests and independent checks
+
+The two-million-draw binary stress case gives bulk ESS 1,000,000. Flipping just the second observation reaches 12,602,059.991327962, the cap. R warns as expected. First-pair cancellation previously changed this decision. The guarded evaluation uses the sum of squared adjacent sums including zero endpoints. The guard scales with the number of terms and double epsilon. It triggers recomputation, never clipping a correlation to zero.
+
+The independent Python reference calculation uses 760 decimal digits, Gauss–Legendre π and Newton refinement against an integrated exponential series. Extra digits absorb cancellation down to the smallest positive binary64 probability. Tests compare central, extreme and reflected rank inputs within a few binary64 rounding units. The optional score benchmark checks all 4,000 ranks against Mir.
+
+Independent checks include E-BFMI 5/(14/3) for energies 1, 2, 4, explicit lag products, order statistics, interval ties, paired counts, chain permutations, affine rescaling and monotone rank transformations. The [performance study](../benchmarks/README.md) compares direct, accelerated and client ESS.
 
 ## Standard deviation precision
 
 Run `python tests/sd.py --compiler /path/to/dmd` or substitute the path to `ldc2`. The script uses Python 3.10 or newer and its standard library. It compiles a temporary D probe and sends binary64 bit patterns so subnormal inputs survive the round trip.
 
-The 1,238 cases cover ordinary and tied draws, large offsets, nearly symmetric traces, and cancellation across chains and scales. The reference computes squared deviations, autocovariances and lag pairs with integers and rational arithmetic, then uses 90-digit decimal arithmetic for the ESS bound and MCSE. Both D overloads must agree exactly, including where results are undefined. The reference check requires matching NaNs and exact zeros. For finite nonzero results it allows a relative error of 2 × 10⁻¹¹ or two units in the last place, whichever is larger.
+The 1,238 cases cover ordinary and tied draws, large offsets, nearly symmetric traces, and cancellation across chains and scales. The reference computes squared deviations, autocovariances and lag pairs with integers and rational arithmetic, then uses 90-digit decimal arithmetic for the ESS bound and MCSE.
 
-The 13-draw ramp in `tests/reference.R` checks the ordinary case against posterior 1.8.1. For the extreme cases in `posterior.diagnostics`, direct fourth powers overflow in double precision. Use the analytic limit instead. When one middle draw M dominates a chain of N observations, the retained squared deviations approach a common constant plus a term proportional to each retained draw. Their ESS approaches the mean ESS of the retained chain. Dividing SD MCSE by |M| gives (N − 2) / (2 N √ESS) in the limit. A second case checks cancellation when two chains have opposite extreme middle draws.
+Both D overloads must agree exactly, including where results are undefined. The reference check requires matching NaNs and exact zeros. For finite nonzero results it allows a relative error of 2 × 10⁻¹¹ or two units in the last place, whichever is larger.
+
+The 13-draw ramp in `tests/reference.R` checks the ordinary case against posterior 1.8.1. For the extreme cases in `posterior.diagnostics`, direct fourth powers overflow in double precision. Use the analytic limit instead.
+
+When one middle draw M dominates a chain of N observations, the retained squared deviations approach a common constant plus a term proportional to each retained draw. Their ESS approaches the mean ESS of the retained chain. Dividing SD MCSE by |M| gives (N − 2) / (2 N √ESS) in the limit. A second case checks cancellation when two chains have opposite extreme middle draws.
 
 The reverse case uses six alternating draws of +1 and −1 with a tiny middle draw. With pooled mean μ, the retained squared deviations are 1 + μ² − 2μx. Their ESS is exactly the retained mean ESS for every nonzero middle draw, even when μ underflows. For an exactly zero middle the squared deviations are constant and both SD diagnostics are undefined.
 
-The 12-draw regression perturbs the first observation of a balanced ±1 trace from −1 to −1 + δ, with δ = 2⁻⁵⁰. Subtracting 1 + μ² from the squared deviations and multiplying by 6/δ gives −11 + 5δ for the first observation and −x elsewhere. The test checks ESS against that equivalent trace. Near cancellation the implementation accumulates the residual relative to two retained values before rounding. The threshold selects the arithmetic method and never declares a nonzero residual to be zero.
+The 12-draw regression perturbs the first observation of a balanced ±1 trace from −1 to −1 + δ, with δ = 2⁻⁵⁰. Subtracting 1 + μ² from the squared deviations and multiplying by 6/δ gives −11 + 5δ for the first observation and −x elsewhere.
+
+The test checks ESS against that equivalent trace. Near cancellation the implementation accumulates the residual relative to two retained values before rounding. The threshold selects the arithmetic method and never declares a nonzero residual to be zero.
 
 ## Real client representations
 
 ### Published DStan v0.2.0
 
-The [README example](../README.md#dstan-v020) uses `asDraws` with [DStan v0.2.0](https://github.com/jmh530/dstan/tree/v0.2.0) (`e9fd6de`). To reproduce it, save the example as `source/app.d` in a new application next to the DPosterior checkout. Use this `dub.sdl` and run `dub run` from the application directory.
+The [DStan adapter example](clients.md#dstan-v020) uses `asDraws` with [DStan v0.2.0](https://github.com/jmh530/dstan/tree/v0.2.0) (`e9fd6de`). To reproduce it, save the example as `source/app.d` in a new application next to the DPosterior checkout. Use this `dub.sdl` and run `dub run` from the application directory.
 
 ```sdl
 name "dstan-adapter"
@@ -190,7 +225,9 @@ On Windows x64, DUB fetched DStan 0.2.0 into an empty DUB home and selected the 
 
 ### Optional probe with the DStan draft and CmdStanD v0.4.0
 
-The [client probe](../tests/clients.d) needs the **unreleased shared-draws changes** in `../dstan`. The tested DStan working tree was based on `dab59ec`. Checking out that commit alone omits the changes. Verify that `import dstan;` exposes `posterior.result.Draws` and that DStan’s path dependency resolves to the same DPosterior checkout as the [probe manifest](../tests/integration/dub.sdl).
+The [client probe](../tests/clients.d) needs the **unreleased shared-draws changes** in `../dstan`. The original probe used a DStan worktree based on `dab59ec` with additional changes. That commit alone lacks the shared type.
+
+Check that `import dstan;` exposes `posterior.result.Draws`. The [probe manifest](../tests/integration/dub.sdl) selects the local Mir adapter. Before running the probe, use `dub describe --root=tests/integration` to verify that the adapter and DStan resolve the same DPosterior core.
 
 Export [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0) (`9962dc0`) from `../cmdstand` into an unused `build/client` directory. This keeps the tag separate from the sibling checkout used by the CSV example. Use the compiler variables from the [Windows instructions](#windows). Allow DUB to fetch the Mir dependencies on the first run.
 
@@ -217,18 +254,50 @@ foreach ($cc in $d,$l) {
 
 The [standalone example](../examples/analysis/app.d) needs neither client. Run `dub run --root=examples/analysis --skip-registry=all` to check the paired effect against its known simulated mean and standard deviation.
 
-## Shared result integration
+## Release history
 
-The DStan draft based on `dab59ec` used DPosterior `828da0d` through a sibling path dependency. On Windows x64 and Ubuntu x86-64 under WSL, DMD 2.114.0 and LDC 1.43.0 passed DStan core and DIP1000 tests and built standalone consumers. LDC also passed the Mir example tests and the full TinyStan 0.3.3 integration suite on both platforms.
+### Local checks for 0.1.0
 
-The structured model checked vector and matrix dimensions, arrays of vectors, saved warmup and component access after model closure. Two fits reused the column index and held independent draw buffers. Writing through a borrowed column changed the pooled mean for that fit alone. The standalone consumer checked R-hat and bulk and tail ESS after closing a two-chain model. The four-chain Mir example excluded saved warmup and reported a mean of 2.49 and sample standard deviation of 1.00 across 16,000 normal-model draws on both platforms.
+The release audit used DUB 1.42.0 on Windows and 1.36.0 on Ubuntu.
 
-An earlier Windows LDC release probe rotated 16 scalar names through a four-chain result with 17 saved warmup rows and 64 sampling rows. Each timed iteration selected a variable and read the first sampling value. With 4,096 columns, the medians over nine rounds of 262,144 lookups were 38 ns for a cached `fit.asMir` collection, 40 ns for `fit[name]` and 40 ns for `fit[name].asSlice`. All three recorded zero additional thread GC bytes in the timed loops. This excludes result construction, selection metadata and statistical calculations. The small timing differences are specific to this run.
+DMD 2.114.0 and LDC 1.43.0 passed the core, functional and Mir suites on Windows x64 and Ubuntu x86-64 under WSL using a Git archive of `2e26c51`. Each run started with an empty DUB home. The standalone release example ran offline with only DPosterior in its dependency graph.
+
+The optional FFT example fetched dfft 0.3.0 from DUB. Both compilers also passed the [client checks](#real-client-representations), including the adapter for published DStan v0.2.0 and a separate probe with the shared Draws draft.
+
+On each platform and compiler, five applications resolved `~>0.1.0` against the archive registered **locally** as `0.1.0`. The core and functional consumers selected only DPosterior. The other consumers exercised Mir, dfft and both together. The Mir graph included mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1.
+
+These checks cover local package resolution. To check the published release, run the [0.1.0 installation examples](https://github.com/jmh530/dposterior/blob/v0.1.0/README.md#installation) with fresh DUB homes, no local registrations or path dependencies, and no existing `dub.selections.json` files. To test that exact release, replace `~>0.1.0` with `0.1.0` in each DPosterior dependency.
+
+### Earlier review
+
+The Ubuntu module counts and the direct LDC link failure on Windows reported below come from an earlier review of `4b75367` with local changes. That review used DUB 1.42.0, DMD 2.114.0 and LDC 1.43.0 (LLVM 22.1.8).
+
+On Windows, tests and consumers passed with both compilers, as did LDC release builds and DMD documentation generation. DUB listed only example-core and dposterior for the isolated consumer. The optional graph added dposterior:mir, mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1. Silly appears through an alternative mir-algorithm configuration and was absent from the selected build steps.
+
+The optional cache here was a project-local copy of the released packages. The tests used no sibling overrides. LDC reports an LLVM_version deprecation in released mir-core. In this Windows environment a direct LDC link crashed even on an empty main. DUB's separate compile and link steps worked throughout.
+
+On Ubuntu, both compilers passed nine core modules and ten with the adapter.
+
+### Shared result integration
+
+The later DStan draft used `~>0.1.1` from the registry. On Windows and Ubuntu under WSL, DMD 2.114.0 and LDC 1.43.0 passed the core, DIP1000 and Mir tests and built standalone consumers. LDC also ran the TinyStan 0.3.3 integration suite, standalone consumer and both Mir models. These were local checks of an unreleased DStan worktree.
+
+The original DStan draft based on `dab59ec` used DPosterior `828da0d` through a sibling path dependency. On Windows x64 and Ubuntu x86-64 under WSL, DMD 2.114.0 and LDC 1.43.0 passed DStan core and DIP1000 tests and built standalone consumers. LDC also passed the Mir example tests and the full TinyStan 0.3.3 integration suite on both platforms.
+
+The structured model checked vector and matrix dimensions, arrays of vectors, saved warmup and component access after model closure. Two fits reused the column index and held independent draw buffers. Writing through a borrowed column changed the pooled mean for that fit alone.
+
+The standalone consumer checked R-hat and bulk and tail ESS after closing a two-chain model. The four-chain Mir example excluded saved warmup and reported a mean of 2.49 and sample standard deviation of 1.00 across 16,000 normal-model draws on both platforms.
+
+An earlier Windows LDC release probe rotated 16 scalar names through a four-chain result with 17 saved warmup rows and 64 sampling rows. Each timed iteration selected a variable and read the first sampling value.
+
+With 4,096 columns, the medians over nine rounds of 262,144 lookups were 38 ns for a cached `fit.asMir` collection, 40 ns for `fit[name]` and 40 ns for `fit[name].asSlice`. All three recorded zero additional thread GC bytes in the timed loops. This excludes result construction, selection metadata and statistical calculations. The small timing differences are specific to this run.
 
 ## Licensing
 
 The [BSD 3-Clause License](../LICENSE) credits the dposterior Authors and DStan contributors. The shared Draws implementation in [posterior.result](../source/posterior/result.d) derives from DStan and retains its [original notice](../THIRD_PARTY_NOTICES.md). The 0.1.0 audit covered the [Apache-2.0 release](https://github.com/jmh530/dposterior/blob/v0.1.0/LICENSE).
 
-The standalone core uses Phobos under its distributed licenses. Optional [dfft 0.3.0](https://github.com/jmh530/dfft/blob/v0.3.0/LICENSE) is BSD-3-Clause and credits both dfft and CmdStanD contributors. The Mir adapter uses Apache-2.0 mir-algorithm and mir-core. The resolver also sees ISC-licensed silly through an alternative configuration. Check the notices for the dependencies included in any distribution, including mir-algorithm's Ryu notice when applicable.
+The standalone core uses Phobos under its distributed licenses. Optional [dfft 0.3.0](https://github.com/jmh530/dfft/blob/v0.3.0/LICENSE) is BSD-3-Clause and credits both dfft and CmdStanD contributors.
+
+The Mir adapter uses Apache-2.0 mir-algorithm and mir-core. The resolver also sees ISC-licensed silly through an alternative configuration. Check the notices for the dependencies included in any distribution, including mir-algorithm's Ryu notice when applicable.
 
 The benchmarks use Apache-2.0 mir-stat, BSL-1.0 mir-linux-kernel and BSL-1.0 mir-random with Apache-2.0 for PCG. Client checks use BSD-3-Clause CmdStanD and DStan. Client and R implementations were read for definitions and comparison. The R reference script runs separately from the library. No R source or coefficient tables are vendored.
