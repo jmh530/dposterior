@@ -4,7 +4,7 @@ Analyze posterior draws in D with Phobos alone. Start with native arrays, indepe
 
 ## Installation
 
-Until 0.1.0 is published, [run locally](#run-locally). After publication, choose the matching configuration below for your project's `dub.sdl`.
+To install dposterior 0.1.0 from DUB, choose one of the following configurations for your project's `dub.sdl`. If the release is unavailable or you want to use a checkout, [run locally](#run-locally).
 
 For the standalone core, use
 

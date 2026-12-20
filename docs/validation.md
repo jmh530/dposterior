@@ -1,32 +1,50 @@
 # Reproducing the local checks
 
-Run the commands from the DPosterior checkout root. Check the compiler paths and version banners on your machine. The Windows and Ubuntu instructions below describe the original review based on `4b75367` with local changes, DUB 1.42.0, DMD 2.114.0 and LDC 1.43.0 (LLVM 22.1.8).
+Run the commands from the DPosterior checkout root. Check the compiler paths and version banners on your machine.
 
 ## Local checks for 0.1.0
 
-An archive of DPosterior `828da0d` passed the core, Mir and functional tests with DMD 2.114.0 and LDC 1.43.0 on Windows x64 and Ubuntu x86-64 under WSL. Both compilers also ran the core, analysis, binding, Mir and dfft examples and the [client checks](#real-client-representations) on both platforms.
+The release audit used DUB 1.42.0 on Windows and 1.36.0 on Ubuntu.
 
-On Windows, three standalone LDC applications resolved `~>0.1.0` against a copy of that archive registered locally as `0.1.0` in an isolated DUB home. The core and functional applications selected only DPosterior. The Mir application also resolved mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1. Public registry installation and hosted CI remain unverified. After publication, repeat the checks in a fresh DUB home without local registrations or existing `dub.selections.json` files.
+DMD 2.114.0 and LDC 1.43.0 passed the core, functional and Mir suites on Windows x64 and Ubuntu x86-64 under WSL using a Git archive of `2e26c51`. Each run started with an empty DUB home. The standalone release example ran offline with only DPosterior in its dependency graph. The optional FFT example fetched dfft 0.3.0 from DUB. Both compilers also passed the [client checks](#real-client-representations), including the adapter for published DStan v0.2.0 and a separate probe with the shared Draws draft.
+
+On each platform and compiler, five applications resolved `~>0.1.0` against the archive registered **locally** as `0.1.0`. The core and functional consumers selected only DPosterior. The other consumers exercised Mir, dfft and both together. The Mir graph included mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1.
+
+These checks cover local package resolution. Verify hosted CI on the release commit and repeat the [installation examples](../README.md#installation) after publication with fresh DUB homes, no local registrations or path dependencies, and no existing `dub.selections.json` files.
+
+### Earlier review
+
+The Ubuntu module counts and the direct LDC link failure on Windows reported below come from an earlier review of `4b75367` with local changes. That review used DUB 1.42.0, DMD 2.114.0 and LDC 1.43.0 (LLVM 22.1.8).
 
 ## Windows
 
-These commands use an empty project-local DUB home for the core. Run them in a fresh PowerShell session. Restore the previous process environment before using your prepared optional cache.
+Run the first block as a single script in PowerShell 7.4 or later so a nonzero exit code stops the checks. To include the instrumented tests, append the second block to the same script. Start with the Mir dependencies cached in your usual DUB home and choose an empty directory for `$isolated`. The script restores the previous `DUB_HOME` when the offline checks finish or fail.
+
+During the `2e26c51` audit, Microsoft LINK reported `LNK1104` for generated functional test executables with paths of 260 or 261 characters. Both compilers passed with the same source directories after shortening `DUB_HOME`. If the failing path is deep inside the DUB cache, choose a short, writable directory for `$isolated` below.
 
 ```powershell
+#Requires -Version 7.4
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
 $d = 'C:/D/dmd2/windows/bin64/dmd.exe'
 $l = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'
 & $d --version
 & $l --version
+$isolated = "$HOME/dp-dub"
 $prior = $env:DUB_HOME
-$env:DUB_HOME = "$PWD/build/isolated"
-foreach ($cc in $d,$l) {
-    dub test --compiler="$cc" --skip-registry=all
-    dub run --root=examples/core --compiler="$cc" --skip-registry=all
+try {
+    $env:DUB_HOME = $isolated
+    foreach ($cc in $d,$l) {
+        dub test --compiler="$cc" --skip-registry=all
+        dub test :functional --compiler="$cc" --skip-registry=all
+        dub run --root=examples/core --build=release --compiler="$cc" --skip-registry=all
+    }
+    (dub describe --root=examples/core --compiler="$d" --skip-registry=all | ConvertFrom-Json).packages.name
+    dub build --build=release --compiler="$l" --skip-registry=all
+    dub build --build=docs --compiler="$d" --skip-registry=all
+} finally {
+    $env:DUB_HOME = $prior
 }
-(dub describe --root=examples/core --compiler="$d" --skip-registry=all | ConvertFrom-Json).packages.name
-dub build --build=release --compiler="$l" --skip-registry=all
-dub build --build=docs --compiler="$d" --skip-registry=all
-$env:DUB_HOME = $prior
 foreach ($cc in $d,$l) {
     dub test :mir --compiler="$cc" --skip-registry=all
     dub run --root=examples/mir --compiler="$cc" --skip-registry=all
@@ -41,15 +59,18 @@ For instrumented core tests use the following process-local flags. Include `-uni
 
 ```powershell
 $flags = $env:DFLAGS
-$env:DFLAGS = '-unittest -preview=dip1000 -preview=dip1008'
-dub test --d-version=PosteriorDIP1008 --compiler="$d" --skip-registry=all
-dub test :mir --d-version=PosteriorDIP1008 --compiler="$d" --skip-registry=all
-$env:DFLAGS = '-unittest -O2 -enable-inlining -preview=dip1000 -preview=dip1008'
-dub test --d-version=PosteriorDIP1008 --compiler="$l" --skip-registry=all
-dub test :mir --d-version=PosteriorDIP1008 --compiler="$l" --skip-registry=all
-$env:DFLAGS = '-unittest -d-version=PosteriorAudit'
-dub test --compiler="$l" --skip-registry=all
-$env:DFLAGS = $flags
+try {
+    $env:DFLAGS = '-unittest -preview=dip1000 -preview=dip1008'
+    dub test --d-version=PosteriorDIP1008 --compiler="$d" --skip-registry=all
+    dub test :mir --d-version=PosteriorDIP1008 --compiler="$d" --skip-registry=all
+    $env:DFLAGS = '-unittest -O2 -enable-inlining -preview=dip1000 -preview=dip1008'
+    dub test --d-version=PosteriorDIP1008 --compiler="$l" --skip-registry=all
+    dub test :mir --d-version=PosteriorDIP1008 --compiler="$l" --skip-registry=all
+    $env:DFLAGS = '-unittest -d-version=PosteriorAudit'
+    dub test --compiler="$l" --skip-registry=all
+} finally {
+    $env:DFLAGS = $flags
+}
 & $d -i -Isource -of=build/stress.exe -run tests/stress.d
 python tests/normal.py
 ```
