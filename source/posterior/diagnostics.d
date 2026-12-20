@@ -1,12 +1,13 @@
 /++
 Markov chain Monte Carlo diagnostics for one scalar quantity.
 
-Pass a chain-by-iteration Mir matrix or an indexable collection of equal-length
-indexable series. Exclude warmup first. Chains may have separate backing stores
-and either dimension may be strided. Inputs are borrowed for the call and
-never reordered. Values are converted to double.
+For R-hat, effective sample size (ESS) and Monte Carlo standard error
+(MCSE), pass equal-length chains indexed by chain and then by iteration.
+Exclude warmup first. The chains can use separate buffers or a strided
+matrix. Each estimator reads the values as doubles without reordering them.
+For E-BFMI, pass the energies of one chain at a time.
 
-Each chain splits into two equal halves, dropping the middle observation
+Split diagnostics divide each chain into two equal halves, dropping the middle observation
 when the length is odd. The folding median, tail cutoffs and pooled standard
 deviation use all draws. A single chain is allowed. Empty, ragged, nonfinite
 or too short inputs return double.nan, including a nonfinite middle draw.
@@ -14,7 +15,7 @@ A constant pooled series (including a constant required transformation)
 gives NaN. Distinct constant halves with zero within-chain variance give
 infinite R-hat. Individual constant halves are allowed.
 
-The estimators follow R posterior 1.8.1. Direct lag sums take quadratic worst-case time
+The R-hat, ESS and MCSE estimators follow R posterior 1.8.1. Direct lag sums take quadratic worst-case time
 per chain. Optional workspace FFT buffers accelerate persistent chains. See $(LINK2 https://doi.org/10.1214/20-BA1221, Vehtari et al.).
 
 License: $(LINK2 https://opensource.org/license/bsd-3-clause, BSD-3-Clause)
@@ -53,6 +54,8 @@ struct McmcWorkspace
     package Observation[] ordered;
 
     /++
+    Allocate scratch space for one scalar quantity across all chains.
+
     Params:
         draws = Capacity in observations across all chains, including odd middle draws.
         fftIterations = Optional maximum iterations per chain for FFT acceleration,
@@ -61,7 +64,7 @@ struct McmcWorkspace
             built-in FFT and the optional dfft configuration process two
             split traces per forward transform. Short lag sequences and
             traces that do not fit the FFT buffers use direct sums.
-    Returns: GC storage for draws observations and optional reusable FFT buffers.
+    Returns: A workspace with room for all observations and optional FFT buffers.
     +/
     this(size_t draws, size_t fftIterations = 0) @safe pure nothrow
     {
@@ -138,10 +141,11 @@ private enum Estimate { split, modern, bulk, tail, mean, mcse, quantile, quantil
 /++
 Compute classical split R-hat.
 Params:
-    Chains = Chain-by-iteration matrix or collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = One or more equal-length chains with at least 4 draws each.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Workspace for all draws. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
         Insufficient capacity returns NaN.
 Returns: The square root of the pooled variance estimate divided by within-chain
     variance as a double, or NaN for invalid input as described in the module.
@@ -162,10 +166,11 @@ double splitRhat(Chains, Work = typeof(null))(Chains chains, Work work = Work.in
 /++
 Compute rank-normalized split R-hat with folding.
 Params:
-    Chains = Chain-by-iteration matrix or collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = One or more equal-length chains with at least 4 draws each.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Workspace for all draws. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
         Insufficient capacity returns NaN.
 Returns: The larger of split R-hat on normal scores and on normal scores of
     absolute deviations from the pooled median
@@ -189,7 +194,7 @@ double rhat(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
 Express an existing split-chain ESS per retained draw. Only the chain
 lengths are checked. The observations are not read and no scratch is needed.
 Params:
-    Chains = Chain-by-iteration matrix or collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = The same post-warmup chains used for the estimate, with
         at least six draws each and equal lengths.
     ess = Positive finite bulk, tail, mean, SD, quantile or local ESS for chains.
@@ -286,10 +291,11 @@ double relativeEss(Chains)(Chains chains, double ess)
 /++
 Estimate bulk effective sample size using pooled average ranks and normal scores.
 Params:
-    Chains = Chain-by-iteration matrix or collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = One or more equal-length chains with at least 6 draws each.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Workspace for all draws. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
         Insufficient capacity returns NaN.
 Returns: The split-chain effective sample size of normal scores
     as a double, or NaN for invalid input as described in the module.
@@ -310,10 +316,11 @@ double essBulk(Chains, Work = typeof(null))(Chains chains, Work work = Work.init
 /++
 Estimate tail effective sample size using pooled type 7 quantiles.
 Params:
-    Chains = Chain-by-iteration matrix or collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = One or more equal-length chains with at least 6 draws each.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Workspace for all draws. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
         Insufficient capacity returns NaN.
 Returns: The smaller split ESS for draws at or below the 5th percentile
     and at or above the 95th percentile as a double. Returns NaN for
@@ -335,10 +342,11 @@ double essTail(Chains, Work = typeof(null))(Chains chains, Work work = Work.init
 /++
 Estimate the effective sample size of the arithmetic mean on the original scale.
 Params:
-    Chains = Chain-by-iteration matrix or collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = One or more equal-length chains with at least 6 draws each.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Workspace for all draws. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
         Insufficient capacity returns NaN.
 Returns: The split-chain effective sample size of untransformed draws
     as a double, or NaN for invalid input as described in the module.
@@ -359,10 +367,11 @@ double essMean(Chains, Work = typeof(null))(Chains chains, Work work = Work.init
 /++
 Estimate the Monte Carlo standard error of the arithmetic mean.
 Params:
-    Chains = Chain-by-iteration matrix or collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = One or more equal-length chains with at least 6 draws each.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Workspace for all draws. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
         Insufficient capacity returns NaN.
 Returns: The pooled sample standard deviation divided by the square root of
     essMean as a double, or NaN for invalid input as described in the module.
@@ -395,15 +404,16 @@ double mcseMean(Chains, Work = typeof(null))(Chains chains, Work work = Work.ini
 }
 
 /++
-Estimate split ESS of the inclusive indicator at a pooled type 7 quantile.
+Estimate the effective sample size for a tail probability at a pooled quantile.
 Count draws at or below the cutoff through the median and at or above
 the cutoff for probabilities greater than 0.5.
 Params:
-    Chains = Indexable collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = Borrowed equal-length post-warmup chains, at least six draws each.
     p = Probability strictly between zero and one.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Scratch for all observations. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
 Returns: Indicator ESS as a double,
     or NaN on invalid input, insufficient space or a constant transformation.
 +/
@@ -421,14 +431,15 @@ double essQuantile(Chains, Work = typeof(null))(Chains chains, double p, Work wo
 }
 
 /++
-Estimate quantile MCSE by the posterior beta order-statistic method
-using the same inclusive indicators as essQuantile.
+Estimate the Monte Carlo standard error of a quantile.
+The beta order-statistic method uses the same inclusive tail counts as `essQuantile`.
 Params:
-    Chains = Indexable collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = Borrowed equal-length post-warmup chains, at least six draws each.
     p = Probability strictly between zero and one.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Scratch for all observations. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
 Returns: Half the difference of the bounding order statistics as a double,
     or NaN on invalid input, insufficient space or a constant transformation.
     Equal endpoints give positive zero, including opposite signed zeros.
@@ -499,12 +510,13 @@ Count values above the lower cutoff and at or below the upper cutoff.
 Compare observed values directly to avoid rounding interpolated cutoffs.
 When lower is zero, include the sample minimum as well.
 Params:
-    Chains = Chain-by-iteration matrix or collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = Borrowed equal-length post-warmup chains, at least six draws each.
     lower = Lower quantile probability, at least zero and strictly below upper.
     upper = Upper quantile probability, strictly above lower and at most one.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Scratch for all observations. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
 Returns: Effective sample size of the interval indicator as a double.
     Invalid inputs, insufficient workspace or a constant retained indicator
     give NaN. In particular, the full interval from zero to one gives NaN.
@@ -597,10 +609,11 @@ double essLocal(Chains, Work = typeof(null))(Chains chains, double lower, double
 /++
 Estimate ESS of squared deviations from the full pooled mean.
 Params:
-    Chains = Indexable collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = Borrowed equal-length post-warmup chains, at least six draws each.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Scratch for all observations. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
 Returns: Split ESS for the standard deviation as a double,
     or NaN on invalid input, insufficient space or a constant transformation.
 +/
@@ -618,12 +631,14 @@ double essSd(Chains, Work = typeof(null))(Chains chains, Work work = Work.init)
 }
 
 /++
-Use the first-order delta method with ESS of squared deviations.
+Estimate the Monte Carlo standard error of the sample standard deviation.
+Use the first-order delta method with the ESS of squared deviations.
 Params:
-    Chains = Indexable collection of indexable series.
+    Chains = An array or view indexed by chain, then by iteration.
     chains = Borrowed equal-length post-warmup chains, at least six draws each.
     Work = McmcWorkspace or typeof(null) by default.
-    work = Scratch for all observations. Null allocates temporary GC storage.
+    work = Workspace for all draws across all chains. Pass `null` to
+        allocate temporary storage.
 Returns: Monte Carlo standard error of the standard deviation as a double,
     or NaN on invalid input, insufficient space or a constant transformation.
 +/

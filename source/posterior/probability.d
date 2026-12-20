@@ -1,4 +1,4 @@
-/// Empirical posterior probabilities. Each finite observation has equal weight.
+/// Estimate event probabilities from equally weighted draws. A nonfinite draw makes the estimate undefined.
 module posterior.probability;
 
 import posterior.draws : paired, pooled;
@@ -6,9 +6,11 @@ import posterior.diagnostics : isChains;
 import std.math : isFinite;
 
 /++
+Estimate the probability of an event by counting the draws that satisfy a predicate.
+
 Params:
     predicate = Boolean test on a double, defining inclusivity and ties.
-    C = Indexable scalar series or rectangular chains.
+    C = A single series or a matrix of equal-length chains.
     draws = Borrowed post-warmup draws.
 Returns: Fraction satisfying predicate as a double, NaN for empty, ragged or
     nonfinite data. One pass without scratch storage.
@@ -36,8 +38,10 @@ double probability(alias predicate, C)(C draws)
 }
 
 /++
+Estimate how often the first quantity exceeds the second at the same draw.
+
 Params:
-    A = Indexable scalar series or rectangular chains.
+    A = A single series or a matrix of equal-length chains.
     B = Same rank as A. Mixing a scalar series and a matrix fails at compile time.
     a = Borrowed first quantity.
     b = Borrowed second quantity, paired in the same draw order.

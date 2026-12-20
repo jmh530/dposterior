@@ -6,6 +6,8 @@ import posterior.result : Draws, ResultStorage, Variable;
 import std.traits : isInstanceOf, Unqual;
 
 /++
+View one scalar or structured variable as a Mir slice without copying its values.
+
 Params:
     rank = Number of component axes, zero for a scalar by default.
     V = Variable with mutable or read-only storage.
@@ -65,6 +67,8 @@ auto asSlice(size_t rank = 0, V)(return scope V v) @safe pure
 }
 
 /++
+Expose the sampling rows of a contiguous result as named Mir matrices.
+
 Params:
     R = Draws, optionally const or immutable.
     fit = Contiguous result whose storage must outlive the view.
@@ -98,6 +102,8 @@ auto asMir(R)(return scope R fit)
 }
 
 /++
+Convert a selection to Mir matrices while keeping its variables and saved phase.
+
 Params:
     V = DrawCollection over contiguous Draws storage, in any phase.
     view = Borrowed Draws view. Keep backing storage alive.
@@ -127,6 +133,8 @@ private struct CubeStorage(Cube)
 }
 
 /++
+Treat a three-dimensional Mir slice as a collection of scalar variables.
+
 Params:
     Cube = Three-dimensional Mir slice in chain, saved row, column order.
     data = Borrowed cube. Keep its backing storage alive and stable.

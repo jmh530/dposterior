@@ -1,7 +1,8 @@
 /++
-Borrowed chain views. Keep backing storage alive and its shape stable. Views
-copy descriptors by value, so prefer slices over static arrays. Index only
-within the advertised lengths. No allocation for slice inputs.
+Read columns, pool chains or transform matching draws without copying slices.
+Views store their inputs by value. Pass slices of large static arrays to
+avoid copying the elements. Keep the backing storage alive and its shape
+stable, and use only indices within each view's length.
 +/
 module posterior.draws;
 
@@ -33,6 +34,8 @@ private struct Column(T)
 }
 
 /++
+Read one column across chains, optionally skipping the first rows of each chain.
+
 Params:
     T = Numeric element type.
     data = Borrowed contiguous storage in chain, saved row, column order.
@@ -97,6 +100,8 @@ private struct Flat(C)
 }
 
 /++
+Visit all draws in chain order without allocating a flat array.
+
 Params:
     C = Indexable matrix or scalar series.
     x = Borrowed draws, with equal lengths for multiple chains.
@@ -145,6 +150,8 @@ private struct PairMatrix(alias fun, A, B)
 }
 
 /++
+Apply a function to corresponding draws from two quantities as you read them.
+
 Params:
     fun = Deterministic binary operation on two doubles, such as (x,y) => x-y.
     A = Indexable matrix or scalar series.

@@ -1,9 +1,11 @@
 /++
-Pooled order statistics for a scalar series or equal-length chains. Inputs
-are borrowed without reordering. Optional scratch must be disjoint from the
-input, is overwritten, and needs one double per observation. Omitting scratch
-allocates a temporary GC buffer. Invalid arguments, empty, ragged or
-nonfinite data and short scratch produce NaN endpoints or a NaN estimate.
+Estimate quantiles and intervals from one series or a set of equal-length chains.
+The estimators pool the draws without changing the order of the input.
+
+To reuse scratch space, supply a separate buffer with room for one double per
+observation. Each call overwrites that buffer. Omitting it allocates temporary
+storage. Empty or unequal-length chains, nonfinite values, invalid arguments
+or insufficient scratch space give a NaN estimate or two NaN endpoints.
 +/
 module posterior.interval;
 
@@ -46,8 +48,10 @@ private double interpolate(const(double)[] x, double p) @safe pure nothrow @nogc
 }
 
 /++
+Estimate a quantile by interpolating between neighboring ordered draws.
+
 Params:
-    C = Indexable scalar series or rectangular chains.
+    C = A single series or a matrix of equal-length chains.
     draws = Borrowed posterior values.
     p = Probability in [0,1], including extrema for one-sided bounds.
     S = double[] or typeof(null) by default.
@@ -87,8 +91,10 @@ double posteriorQuantile(C, S = typeof(null))(C draws, double p, S scratch = S.i
 }
 
 /++
+Find a central interval with equal probability in each tail.
+
 Params:
-    C = Indexable scalar series or rectangular chains.
+    C = A single series or a matrix of equal-length chains.
     draws = Borrowed posterior values.
     mass = Central probability in [0,1], default 0.95.
     S = double[] or typeof(null) by default.
@@ -120,8 +126,10 @@ Interval equalTailed(C, S = typeof(null))(C draws, double mass = .95, S scratch 
 }
 
 /++
+Find the shortest contiguous interval containing the requested fraction of draws.
+
 Params:
-    C = Indexable scalar series or rectangular chains.
+    C = A single series or a matrix of equal-length chains.
     draws = Borrowed posterior values.
     mass = Minimum empirical probability above zero and at most one, default 0.95.
     S = double[] or typeof(null) by default.

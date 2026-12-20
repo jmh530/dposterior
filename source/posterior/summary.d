@@ -1,6 +1,8 @@
 /++
-Compile-time selection of posterior statistics. Inputs are borrowed, finite
-and rectangular. Reuse work sequentially, including across parameters.
+Summarize one quantity or a collection of posterior draws.
+Choose statistics at compile time with `Statistic` flags. Supply finite,
+equal-length chains. Reuse a workspace across successive calls and give
+concurrent calls separate storage.
 +/
 module posterior.summary;
 
@@ -22,10 +24,10 @@ enum Statistic : uint
 {
     moments = 1, /// Pooled mean and sample standard deviation.
     median = 2, /// Pooled type 7 median.
-    convergence = 4, /// Modern R-hat.
+    convergence = 4, /// Rank-normalized split R-hat with folding.
     bulk = 8, /// Bulk ESS.
     tail = 16, /// Tail ESS with inclusive lower and upper indicators.
-    error = 32, /// Mean MCSE.
+    error = 32, /// Monte Carlo standard error of the mean.
     mad = 64, /// Median absolute deviation about the pooled median, scaled by 1.4826.
     all = 127 /// Default combination.
 }
@@ -64,7 +66,7 @@ struct Summary
     double rhat; /// Folded rank-normalized split R-hat.
     double bulk; /// Bulk effective sample size.
     double tail; /// Tail effective sample size.
-    double mcse; /// Mean MCSE.
+    double mcse; /// Monte Carlo standard error of the mean.
     double mad; /// 1.4826 times the median absolute deviation, zero for a single draw.
 }
 
@@ -160,21 +162,23 @@ private struct Moments
 }
 
 /++
+Summarize one scalar quantity and optionally compute quantiles in the same call.
+
 Params:
     stats = Bitwise combination of Statistic flags, all by default.
-    C = Indexable chains of indexable scalar values.
+    C = An array or view indexed by chain, then by iteration.
     Work = McmcWorkspace or typeof(null) by default.
-    chains = One or more equal-length chains in iteration order. Indexing
-        must be repeatable for a second pass after severe cancellation.
+    chains = One or more equal-length chains in iteration order. The estimator
+        may read the same draw twice to recover precision after cancellation.
     work = Scratch for all observations. Null allocates as needed.
     P = Probability array type or typeof(null) by default.
     probs = Optional type 7 probabilities in [0,1].
     output = Disjoint caller storage of equal length, filled in probability
         order. An invalid probability yields NaN at its own position.
 Returns: Summary in double precision. Invalid shape, nonfinite observations,
-    short required workspace or mismatched output length give an all-NaN
+    insufficient workspace or mismatched output length give an all-NaN
     summary and fill output with NaNs. Short chains still yield descriptive
-    statistics. One observation has undefined sample deviation.
+    statistics. The sample standard deviation is undefined for a single observation.
 +/
 Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = typeof(null))(
     C chains, Work work = Work.init, P probs = P.init, double[] output = null)
@@ -411,6 +415,8 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
 }
 
 /++
+Compute one summary per scalar column in the current selection.
+
 Params:
     stats = Statistic flags, all by default.
     C = Draws or a DrawCollection from asDraws, fromPhases or a selection.
@@ -462,6 +468,8 @@ Summary[] summarizeDraws(uint stats = Statistic.all, C)(C draws)
 }
 
 /++
+Write one summary per parameter into a caller-provided buffer.
+
 Params:
     stats = Statistic flags, all by default.
     Parameters = Indexable collection of scalar chain matrices.
@@ -473,7 +481,7 @@ Returns: False without writing if the output length differs from the
     parameter count or the required workspace is too small, in that order.
     Otherwise returns true. An empty batch with empty output needs no
     workspace. Invalid matrices produce NaN summaries and
-    undefined statistics remain NaN. No scratch allocation.
+    undefined statistics remain NaN. The function allocates no scratch space.
 +/
 bool summarizeParameters(uint stats = Statistic.all, Parameters)(Parameters parameters,
     McmcWorkspace work, Summary[] output)
