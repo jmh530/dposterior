@@ -18,7 +18,7 @@ The estimators follow R posterior 1.8.1. Direct lag sums take quadratic worst-ca
 per chain. Optional workspace FFT buffers accelerate persistent chains. See $(LINK2 https://doi.org/10.1214/20-BA1221, Vehtari et al.).
 
 License: $(LINK2 https://www.apache.org/licenses/LICENSE-2.0, Apache-2.0)
-Copyright: 2026 Mir Stat Authors.
+Copyright: 2026 dposterior Authors.
 +/
 module posterior.diagnostics;
 
