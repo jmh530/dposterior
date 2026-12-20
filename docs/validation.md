@@ -1,6 +1,12 @@
 # Reproducing the local checks
 
-The review used base 4b75367 plus this working tree, DUB 1.42.0, DMD 2.114.0 and LDC 1.43.0 (LLVM 22.1.8). Windows x86-64 and Ubuntu x86-64 under WSL used the same compiler releases. Check the absolute paths and version banners on another machine. Run from the checkout root.
+Run the commands from the DPosterior checkout root. Check the compiler paths and version banners on your machine. The Windows and Ubuntu instructions below describe the original review based on `4b75367` with local changes, DUB 1.42.0, DMD 2.114.0 and LDC 1.43.0 (LLVM 22.1.8).
+
+## Local checks for 0.1.0
+
+An archive of DPosterior `828da0d` passed the core, Mir and functional tests with DMD 2.114.0 and LDC 1.43.0 on Windows x64 and Ubuntu x86-64 under WSL. Both compilers also ran the core, analysis, binding, Mir and dfft examples and the [client checks](#real-client-representations) on both platforms.
+
+On Windows, three standalone LDC applications resolved `~>0.1.0` against a copy of that archive registered locally as `0.1.0` in an isolated DUB home. The core and functional applications selected only DPosterior. The Mir application also resolved mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1. Public registry installation and hosted CI remain unverified. After publication, repeat the checks in a fresh DUB home without local registrations or existing `dub.selections.json` files.
 
 ## Windows
 
@@ -144,22 +150,41 @@ The reverse case uses six alternating draws of +1 and −1 with a tiny middle dr
 
 The 12-draw regression perturbs the first observation of a balanced ±1 trace from −1 to −1 + δ, with δ = 2⁻⁵⁰. Subtracting 1 + μ² from the squared deviations and multiplying by 6/δ gives −11 + 5δ for the first observation and −x elsewhere. The test checks ESS against that equivalent trace. Near cancellation the implementation accumulates the residual relative to two retained values before rounding. The threshold selects the arithmetic method and never declares a nonzero residual to be zero.
 
-The optional client probe also compares SD ESS and MCSE for the packed and strided views against ordinary D arrays. Both Windows compilers passed with published [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0) and the shared-draw DStan checkout.
-
 ## Real client representations
 
-Use adjacent checkouts of DStan and CmdStanD. The probe imports DStan through its DUB package and exercises the shared Draws implementation. Use the local DStan shared-draw branch based on fe4e766 with the matching dposterior changes for DrawLayout. The probe targets the column API in [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0) at 9962dc01941046a8dbbe2c6f037070aa6df3bf51. Export that tag into an unused local build directory so the sibling checkout can use a different revision.
+### Published DStan v0.2.0
+
+The [README example](../README.md#dstan-v020) uses `asDraws` with [DStan v0.2.0](https://github.com/jmh530/dstan/tree/v0.2.0) (`e9fd6de`). To reproduce it, save the example as `source/app.d` in a new application next to the DPosterior checkout. Use this `dub.sdl` and run `dub run` from the application directory.
+
+```sdl
+name "dstan-adapter"
+targetType "executable"
+dependency "dstan" version="0.2.0"
+dependency "dposterior" path="../dposterior"
+```
+
+DStan v0.2.0 defines its own `Draws` type. The example uses `asDraws` to borrow a synthetic result without TinyStan. It checks the mean across two chains, saved warmup, combined row order and the address of a borrowed value.
+
+On Windows x64, DUB fetched DStan 0.2.0 into an empty DUB home and selected the local DPosterior checkout at `828da0d`. The example passed with DMD 2.114.0 and LDC 1.43.0.
+
+### Optional probe with the DStan draft and CmdStanD v0.4.0
+
+The [client probe](../tests/clients.d) needs the **unreleased shared-draws changes** in `../dstan`. The tested DStan working tree was based on `dab59ec`. Checking out that commit alone omits the changes. Verify that `import dstan;` exposes `posterior.result.Draws` and that DStan’s path dependency resolves to the same DPosterior checkout as the [probe manifest](../tests/integration/dub.sdl).
+
+Export [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0) (`9962dc0`) from `../cmdstand` into an unused `build/client` directory. This keeps the tag separate from the sibling checkout used by the CSV example. Use the compiler variables from the [Windows instructions](#windows). Allow DUB to fetch the Mir dependencies on the first run.
 
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null
 git -C ../cmdstand archive -o "$PWD/build/client.zip" v0.4.0
 Expand-Archive build/client.zip build/client
 foreach ($cc in $d,$l) {
-    dub run --root=tests/integration --compiler="$cc" --skip-registry=all
+    dub run --root=tests/integration --compiler="$cc"
 }
 ```
 
-Both Windows compilers passed. The probe writes two deterministic sample CSVs under build, parses them with CmdStanD, and constructs DStan Draws over independent row-major data. It compares addresses, saved warmup, every coordinate in combined views, named selections, the complete default summary, and CmdStanD's own R-hat and bulk ESS. This exercises the actual client APIs without executing a model. These packages are absent from ordinary library and test graphs.
+The probe writes two deterministic sample CSVs under `build`, parses them with CmdStanD and constructs DStan draws over independent row-major data. It checks addresses, saved warmup, every coordinate in combined views, named selections and the complete default summary. It compares SD ESS and MCSE against ordinary D arrays and checks R-hat and bulk ESS against CmdStanD. Neither client is required for ordinary library builds or unit tests.
+
+### CmdStanD with separate chain buffers
 
 To exercise the `FitVariable.series` API, use a sibling CmdStanD checkout at `d279c4b` and reuse the two files generated by the probe. The [CSV example](../examples/cmdstand/app.d) should report two chains, one saved warmup row per chain, 12 sampling draws and a mean of 3.58333. The warmup value of 99 is excluded.
 
@@ -173,9 +198,11 @@ The [standalone example](../examples/analysis/app.d) needs neither client. Run `
 
 ## Shared result integration
 
-DMD 2.114.0 and LDC 1.43.0 passed the core and Mir suites on Windows and Ubuntu under WSL. Both also passed DStan unit tests on each platform, the optional DStan Mir example tests on Windows and the full DStan integration suite on Ubuntu with TinyStan 0.3.3. The structured model checks vector and matrix dimensions, arrays of vectors, saved warmup and an aliased component after model closure. The Mir tests check the same rectangular layout with synthetic data, including empty sampling rows, rank errors and storage qualifiers.
+The DStan draft based on `dab59ec` used DPosterior `828da0d` through a sibling path dependency. On Windows x64 and Ubuntu x86-64 under WSL, DMD 2.114.0 and LDC 1.43.0 passed DStan core and DIP1000 tests and built standalone consumers. LDC also passed the Mir example tests and the full TinyStan 0.3.3 integration suite on both platforms.
 
-A Windows LDC release probe rotated 16 scalar names through a four-chain result with 17 saved warmup rows and 64 sampling rows. Each timed iteration selected a variable and read the first sampling value. With 4,096 columns, the medians over nine rounds of 262,144 lookups were 38 ns for a cached `fit.asMir` collection, 40 ns for `fit[name]` and 40 ns for `fit[name].asSlice`. All three recorded zero additional thread GC bytes in the timed loops. This excludes result construction, selection metadata and statistical calculations. The small timing differences are specific to this run.
+The structured model checked vector and matrix dimensions, arrays of vectors, saved warmup and component access after model closure. Two fits reused the column index and held independent draw buffers. Writing through a borrowed column changed the pooled mean for that fit alone. The standalone consumer checked R-hat and bulk and tail ESS after closing a two-chain model. The four-chain Mir example excluded saved warmup and reported a mean of 2.49 and sample standard deviation of 1.00 across 16,000 normal-model draws on both platforms.
+
+An earlier Windows LDC release probe rotated 16 scalar names through a four-chain result with 17 saved warmup rows and 64 sampling rows. Each timed iteration selected a variable and read the first sampling value. With 4,096 columns, the medians over nine rounds of 262,144 lookups were 38 ns for a cached `fit.asMir` collection, 40 ns for `fit[name]` and 40 ns for `fit[name].asSlice`. All three recorded zero additional thread GC bytes in the timed loops. This excludes result construction, selection metadata and statistical calculations. The small timing differences are specific to this run.
 
 ## Licensing
 

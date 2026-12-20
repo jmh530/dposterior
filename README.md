@@ -84,32 +84,53 @@ Use `relativeEss(effect, summary.bulk)` in the paired example to get bulk ESS pe
 
 ## Borrowing draws
 
-A collection tracks scalar names and the number of saved warmup rows per chain. Sampling is the default. You can inspect warmup or include it explicitly without changing the original selection.
+A collection tracks scalar names and the number of saved warmup rows per chain. Named access defaults to sampling rows. Keep the backing buffers alive and their shape stable while using a view.
+
+### DStan v0.2.0
+
+With [DStan v0.2.0](https://github.com/jmh530/dstan/tree/v0.2.0), pass the four fields of the sampling result to `asDraws`. It borrows the contiguous array in chain, saved row, column order. No transpose or copy of the observations is needed.
+
+This example uses a synthetic result so it runs without TinyStan. See the [DUB manifest](docs/validation.md#published-dstan-v020) to run it locally. In an application, replace the constructor with `auto fit = model.sample(options);`. Set `options.saveWarmup = true` before sampling to keep warmup.
 
 ```d
-import dstan;
-import posterior;
+import dstan : Draws;
+import posterior : asDraws, summarizeDraws;
 
-auto fit = model.sample(options);
-auto draws = fit.sampling;               // fit["theta"] also selects sampling rows
-auto theta = draws["theta"];              // sampling only
-auto warm = draws.warmup["theta"];        // saved warmup only
-auto trace = draws.all["theta"];          // warmup then sampling, per chain
-auto selected = draws.select("theta", "sigma");
-auto results = summarizeDraws(selected);  // results[i] corresponds to selected.names[i]
+void main()
+{
+    auto fit = Draws([99., 1, 2, 88, 3, 4], ["theta"], [2, 3, 1], 1);
+    auto draws = asDraws(fit.values, fit.shape, fit.names, fit.savedWarmup);
+    assert(summarizeDraws(draws["theta"]).mean == 2.5);
+    assert(draws.warmup["theta"][1][0] == 88);
+    assert(draws.all["theta"][1][1] == 3);
+    assert(&draws["theta"][1][0] == &fit.values[4]);
+}
 ```
 
-The local DStan checkout re-exports `posterior.result.Draws`. Place the two checkouts side by side. DStan currently uses a path dependency pending a dposterior release. The core of dposterior still depends only on Phobos. With earlier DStan releases use `asDraws(fit.values, fit.shape, fit.names, fit.savedWarmup)`. With standalone data use `asDraws(values, [chains, savedRows, columns], names, savedWarmup)`.
+Use exact flattened names such as `draws["beta.1"]` with this adapter. For standalone data in the same order, use `asDraws(values, [chains, savedRows, columns], names, savedWarmup)`.
+
+### Shared Draws
+
+DPosterior provides `posterior.result.Draws` directly. The [unreleased DStan integration](docs/validation.md#shared-result-integration) re-exports this type through `import dstan;`. With that draft, you can select variables directly from a sampling result. This example assumes the model has scalar outputs named `theta` and `sigma`.
+
+```d
+import posterior : summarizeDraws;
+
+auto fit = model.sample(options);
+auto theta = fit["theta"];               // sampling only
+auto warm = fit.warmup["theta"];         // empty if warmup was discarded
+auto trace = fit.all["theta"];           // warmup then sampling, per chain
+auto selected = fit.select("theta", "sigma");
+auto results = summarizeDraws(selected);  // results[i] corresponds to selected.names[i]
+```
 
 `Draws` builds one name index. Copies, phase changes and Mir conversions share it. A selection allocates its own index. `summarizeDraws(fit)` returns one summary per flattened column in `fit.names` order, including diagnostics. Use `fit.select("beta", "sigma")` to expand a vector followed by a scalar. A group requires contiguous one-based dotted coordinates in first-index-fastest order. For example, `fit["beta"].component(0)` and `fit["beta.1"]` identify the same scalar. Pass a scalar to `rhat` or `summarizeDraws`. A variable’s `length` always counts chains. Scalar indexing of an entire group throws an exception. Use `summarizeDraws(fit.select("beta"))` for all components, or `fit["beta"].component(0)` for one. Missing or misordered groups remain available by exact column name.
 
 For compiler-checked `@nogc` access through `fit["theta"]`, see [named access and DIP1008](docs/analysis.md#named-access-and-nogc). The preview is optional.
 
-Set `options.saveWarmup = true` before sampling to retain warmup. No saved warmup means zero-length warmup rows. For inference use sampling draws. Use `.all` to inspect a complete saved trace.
-
 ### Read CmdStan CSV files
 
-The [CSV example](examples/cmdstand/app.d) uses the sibling CmdStanD checkout with `FitVariable.series` (tested at `d279c4b`). Pass a scalar name followed by one CSV per chain. No CmdStan installation is needed.
+The [CSV example](examples/cmdstand/app.d) expects a checkout at `../cmdstand` with `FitVariable.series` (tested at `d279c4b`). For [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0), use the column example below instead. Pass a scalar name followed by one CSV per chain. No CmdStan installation is needed.
 
 ```sh
 dub run --root=examples/cmdstand -- theta chain1.csv chain2.csv
@@ -198,7 +219,7 @@ void main()
 
 With the CmdStanD checkout above, import `cmdstan : variable` and `cmdstan.mir : cmdSlice = asSlice`. Use `fit.variable("theta").cmdSlice(0)[0 .. $]` for a Mir view of the first chain. CmdStanD v0.4.0 provides a matrix across chains via `fit.variable!0("theta").cmdSlice`.
 
-For a shared DStan result, choose the rank when requesting a structured slice. The rank counts only component axes. A mismatch throws. All views borrow the original values and preserve their qualifiers. Keep storage alive and stable.
+For DPosterior’s [shared Draws](#shared-draws), choose the rank when requesting a structured slice. The rank counts only component axes. A mismatch throws. All views borrow the original values and preserve their qualifiers. Keep storage alive and stable.
 
 ```d
 import posterior.mir;
