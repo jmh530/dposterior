@@ -10,7 +10,7 @@ DMD 2.114.0 and LDC 1.43.0 passed the core, functional and Mir suites on Windows
 
 On each platform and compiler, five applications resolved `~>0.1.0` against the archive registered **locally** as `0.1.0`. The core and functional consumers selected only DPosterior. The other consumers exercised Mir, dfft and both together. The Mir graph included mir-algorithm 3.22.5, mir-core 1.7.4 and silly 1.1.1.
 
-These checks cover local package resolution. Verify hosted CI on the release commit and repeat the [installation examples](../README.md#installation) after publication with fresh DUB homes, no local registrations or path dependencies, and no existing `dub.selections.json` files.
+These checks cover local package resolution. To verify the published release, check hosted CI on the release commit and run the [0.1.0 installation examples](https://github.com/jmh530/dposterior/blob/v0.1.0/README.md#installation) with fresh DUB homes, no local registrations or path dependencies, and no existing `dub.selections.json` files. To test that exact release, replace `~>0.1.0` with `0.1.0` in each DPosterior dependency.
 
 ### Earlier review
 
@@ -227,7 +227,7 @@ An earlier Windows LDC release probe rotated 16 scalar names through a four-chai
 
 ## Licensing
 
-The [Apache-2.0 license](../LICENSE) credits the dposterior Authors. The shared Draws implementation in [posterior.result](../source/posterior/result.d) derives from DStan and retains its [BSD-3-Clause notice](../THIRD_PARTY_NOTICES.md).
+The [BSD 3-Clause License](../LICENSE) credits the dposterior Authors and DStan contributors. The shared Draws implementation in [posterior.result](../source/posterior/result.d) derives from DStan and retains its [original notice](../THIRD_PARTY_NOTICES.md). The 0.1.0 audit covered the [Apache-2.0 release](https://github.com/jmh530/dposterior/blob/v0.1.0/LICENSE).
 
 The standalone core uses Phobos under its distributed licenses. Optional [dfft 0.3.0](https://github.com/jmh530/dfft/blob/v0.3.0/LICENSE) is BSD-3-Clause and credits both dfft and CmdStanD contributors. The Mir adapter uses Apache-2.0 mir-algorithm and mir-core. The resolver also sees ISC-licensed silly through an alternative configuration. Check the notices for the dependencies included in any distribution, including mir-algorithm's Ryu notice when applicable.
 
