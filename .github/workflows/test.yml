@@ -29,24 +29,32 @@ jobs:
         run: python tests/sd.py --compiler "${{ env.DC }}"
       - name: Run the posterior analysis example
         run: dub run --root=examples/analysis --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Check borrowed core views with DIP1000
+        if: startsWith(matrix.dc, 'dmd-')
+        env:
+          DFLAGS: -unittest -preview=dip1000
+        run: dub test --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Check named core access in @nogc code with DIP1008
+        env:
+          DFLAGS: -unittest -preview=dip1000 -preview=dip1008
+        run: dub test --d-version=PosteriorDIP1008 --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Test argument binding with DIP1000 and DIP1008
+        env:
+          DFLAGS: -unittest -preview=dip1000 -preview=dip1008
+        run: dub test :functional --d-version=PosteriorDIP1000 --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Run the release consumer with dfft from the DUB registry
         run: dub run --root=examples/dfft --build=release "--compiler=${{ env.DC }}"
       - name: Test the Mir adapter
         run: dub test :mir "--compiler=${{ env.DC }}"
-      - name: Check borrowed views with DIP1000
+      - name: Check borrowed Mir views with DIP1000
         if: startsWith(matrix.dc, 'dmd-')
         env:
           DFLAGS: -unittest -preview=dip1000
-        run: |
-          dub test --skip-registry=all "--compiler=${{ env.DC }}"
-          dub test :mir "--compiler=${{ env.DC }}"
-      - name: Verify checked named access in @nogc code with DIP1008
+        run: dub test :mir "--compiler=${{ env.DC }}"
+      - name: Check named Mir access in @nogc code with DIP1008
         env:
           DFLAGS: -unittest -preview=dip1000 -preview=dip1008
-        run: |
-          dub test --d-version=PosteriorDIP1008 --skip-registry=all "--compiler=${{ env.DC }}"
-          dub test :functional --d-version=PosteriorDIP1000 --skip-registry=all "--compiler=${{ env.DC }}"
-          dub test :mir --d-version=PosteriorDIP1008 "--compiler=${{ env.DC }}"
+        run: dub test :mir --d-version=PosteriorDIP1008 "--compiler=${{ env.DC }}"
       - name: Check out dfft v0.3.0 for direct compiler tests
         uses: actions/checkout@v4
         with:
