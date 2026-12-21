@@ -10,7 +10,7 @@ With [DStan v0.2.0](https://github.com/jmh530/dstan/tree/v0.2.0), pass the four 
 
 This example uses a synthetic result so it runs without TinyStan. See the [DUB manifest](validation.md#published-dstan-v020) to run it locally. In an application, replace the constructor with `auto fit = model.sample(options);`. Set `options.saveWarmup = true` before sampling to keep warmup.
 
-```d
+```d run=dstan
 import dstan : Draws;
 import posterior : asDraws, summarizeDraws;
 

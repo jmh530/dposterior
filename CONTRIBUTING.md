@@ -14,6 +14,22 @@ dub test :mir
 
 Run the [paired example](examples/analysis/app.d) with `dub run --root=examples/analysis`. For changes to autocorrelation calculations, also run `dub run --root=examples/dfft --build=release`. See the [CI workflow](.github/workflows/test.yml) for the compiler matrix and the [validation guide](docs/validation.md) for reference values and platform-specific commands.
 
+## Check the documentation
+
+The Ubuntu DMD job checks local links in tracked Markdown files, generates a fresh Ddoc page for each public module and runs standalone D examples. It skips external links.
+
+For a complete program, put `d run=core` after the opening backticks. Use `d run=mir`, `d run=functional` or `d run=dstan` if the program also needs that package. The checker compiles each program with the selected dependencies and runs its assertions. Use plain `d` for fragments that need surrounding code.
+
+To run the same checks from the repository root, first run `dub test :mir` to cache the Mir dependencies. The client example needs the [DStan v0.2.0](https://github.com/jmh530/dstan/tree/v0.2.0) sources. It uses synthetic draws and does not load TinyStan.
+
+```sh
+git clone --branch v0.2.0 --depth 1 https://github.com/jmh530/dstan.git build/dstan-0.2.0
+python -B tests/test_docs.py
+python tests/docs.py --compiler dmd
+```
+
+If you already have that release, skip the clone and pass `--dstan PATH` with the path to its root. The checker uses Python 3 and writes temporary files under `build/`.
+
 ## Build the API documentation
 
 ```sh

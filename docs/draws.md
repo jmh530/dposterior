@@ -6,7 +6,7 @@ For a single quantity, use `x[chain][iteration]`. Each chain must have the same 
 
 For several variables in a flat buffer, use `asDraws` with the shape `[chains, savedRows, columns]`. Each saved row contains all the columns for one iteration. The view borrows the observations. Keep the buffer alive and its shape stable while using it.
 
-```d
+```d run=core
 import posterior;
 
 void main()
@@ -26,7 +26,7 @@ Keep your own mapping to model dimensions, original chain IDs and thinned or dis
 
 Each line of the buffer below holds one chain of seven saved rows. The first pair of values in each chain is warmup. Selecting `b` first makes it column zero in the new view.
 
-```d
+```d run=core
 import posterior;
 
 void main()

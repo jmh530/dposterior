@@ -14,7 +14,7 @@ The adapter includes the core library. Use `import posterior;` for the estimator
 
 This example reshapes 14 values into two chains, seven saved rows and one column. The first row in each chain is warmup. The first call prints 99 and the summary uses the 12 remaining values.
 
-```d
+```d run=mir
 import posterior;
 import posterior.mir;
 import mir.ndslice : sliced;

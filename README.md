@@ -22,7 +22,7 @@ dub run --root=examples/core
 
 Put one chain in each row and one post-warmup iteration in each column. All chains must have the same length.
 
-```d
+```d run=core
 import posterior;
 import std.stdio : writeln;
 
