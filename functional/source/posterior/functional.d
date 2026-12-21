@@ -1,32 +1,32 @@
 /++
-Partial application for generic D callables. This module is available
-separately in the $(D dposterior:functional) package.
+Fix some arguments of a function and supply the rest when you call it.
+This module is available separately in the `dposterior:functional` package.
 +/
 module posterior.functional;
 
-/// Use this type as a placeholder in a $(D bindArgs) argument list.
+/// Use this type as a placeholder in a `bindArgs` argument list.
 struct Unbound {}
 
 /++
-Bind trailing arguments or specify their positions with $(D Unbound).
+Bind trailing arguments or specify their positions with `Unbound`.
 Without placeholders, the call arguments precede all bound arguments.
 With placeholders, supply one argument per placeholder, from left to right.
 
 An alias to a variable reads that variable at each call. Store a runtime
 expression in a local variable before binding it. The variable and any
 borrowed storage must remain valid while the adapter is used and while
-any result or retained reference still depends on them. Use $(D @safe)
-with $(D -preview=dip1000) to check for escaping stack references.
+any result or retained reference still depends on them. Use `@safe`
+with `-preview=dip1000` to check for escaping stack references.
 
-Call arguments are evaluated before entering the adapter, even if $(D fun)
-declares a $(D lazy) parameter. Pass a callable explicitly when evaluation
+Call arguments are evaluated before entering the adapter, even if `fun`
+declares a `lazy` parameter. Pass a callable explicitly when evaluation
 must be deferred.
 
 Params:
     fun = Function, function template, delegate or callable object.
-    bound = Arguments to bind, optionally interspersed with $(D Unbound).
+    bound = Arguments to bind, optionally interspersed with `Unbound`.
 Returns: A callable template. Its original callable and argument list
-    are available through $(D std.traits.TemplateArgsOf).
+    are available through `std.traits.TemplateArgsOf`.
 +/
 template bindArgs(alias fun, bound...)
 {
@@ -40,10 +40,12 @@ template bindArgs(alias fun, bound...)
     }();
 
     /++
+    Call the original function with the bound and supplied arguments.
+
     Params:
         Args = Inferred types of the remaining arguments.
         args = Leading arguments, or values for the placeholders.
-    Returns: The result of calling $(D fun) with the combined arguments,
+    Returns: The result of calling `fun` with the combined arguments,
         preserving reference returns. A void callable returns void.
     Throws: Exceptions raised by the underlying call propagate to the caller.
     +/

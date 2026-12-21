@@ -1,7 +1,8 @@
 /++
-Named scalar parameters with explicit saved phases. Only saved rows count.
-Indexing returns a chain-by-iteration view. Keep underlying storage alive and
-shape-stable. The collection owns its name index, never the observations.
+Select variables and switch between sampling, saved warmup and all saved rows.
+By default, each scalar column exposes only sampling rows, indexed by chain
+and iteration. The collection owns its name index and borrows the observations.
+Keep the underlying storage alive and its shape stable while using a view.
 +/
 module posterior.collection;
 
@@ -126,7 +127,7 @@ package struct Labels
     }
 }
 
-/// Borrowed collection. Construct with asDraws or fromPhases.
+/// Use `asDraws` or `fromPhases` to create a view of saved draws.
 /// Params:
 ///     Storage = Internal adapter determining the scalar matrix type.
 ///     phase = Active saved rows, sampling by default.
@@ -171,6 +172,8 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
     @property size_t drawCount() const { return chainCount * iterationCount; }
 
     /++
+    Map an iteration in this view to its row in the original chain.
+
     Params:
         i = Zero-based iteration within the active phase, below iterationCount.
     Returns: Original zero-based saved row within its chain, before phase selection.
@@ -201,6 +204,8 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
     }
 
     /++
+    Select a scalar column by its position in the current selection.
+
     Params:
         j = Zero-based index below variableCount in the current selection.
     Returns: Borrowed chain-by-iteration matrix for this phase, without allocation.
@@ -212,6 +217,8 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
     }
 
     /++
+    Look up a scalar column or a structured variable by name.
+
     Params:
         name = Exact scalar name or a supported variable group in this selection.
     Returns: Borrowed variable or matrix in the active phase.
@@ -227,6 +234,8 @@ struct DrawCollection(Storage, SamplePhase phase = SamplePhase.sampling)
     }
 
     /++
+    Choose variables and set their order without copying observations.
+
     Params:
         requested = Distinct names in desired order. Groups expand to their scalar columns.
     Returns: Collection sharing the observations, with new GC-allocated
@@ -288,6 +297,8 @@ private struct Rows(T)
 }
 
 /++
+View a flat buffer as named columns, skipping saved warmup by default.
+
 Params:
     T = Numeric element type convertible to double.
     data = Borrowed flat storage in chain, saved row, column order.
@@ -389,13 +400,15 @@ private struct Phases(M)
 }
 
 /++
+Combine separate sampling and warmup matrices without copying their values.
+
 Params:
     M = Indexable scalar chain matrix, typically an evenChunks view or Mir slice.
     sampling = One borrowed sampling matrix per variable in the same chain order.
     warmup = Corresponding saved warmup matrices. Use zero-length rows when
         warmup was discarded. Keep both arrays of matrix descriptors stable.
     names = Optional unique scalar names in the same order, copied into metadata.
-Returns: Sampling collection preserving each matrix type. The all phase joins
+Returns: Sampling collection preserving each matrix type. The `.all` view joins
     rows lazily per chain and exposes double values without packing the data.
 Throws: Exception for empty variable or chain axes, differing counts or
     nonrectangular phases, length overflow or invalid names.

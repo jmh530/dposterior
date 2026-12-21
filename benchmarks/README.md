@@ -1,6 +1,8 @@
 # Draw layouts and MCMC diagnostics
 
-This opt-in DUB project keeps mir-stat out of both runtime packages. Run from the repository root in PowerShell with the dependencies cached.
+[Back to DPosterior](../README.md) · [FFT comparisons](#paired-fft-backends) · [Layout study](#historical-layout-study)
+
+Use these benchmarks to compare the cost of accessing draws in different layouts and computing diagnostics. Only the benchmarks depend on mir-stat. Run the commands from the repository root in PowerShell with the dependencies cached.
 
 ```powershell
 $ldc = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'
@@ -16,7 +18,9 @@ Get-Content tests/reference.R -Raw | wsl -d Ubuntu -- Rscript -
 
 ## Calling the estimators
 
-Use one scalar parameter at a time. For a DStan-style buffer, reshape to the saved shape and select the posterior rows and column. The slice retains the row stride and the warmup gap. CmdStanD v0.3.0 already uses the packed layout. Use `fit.column(name).byChain` or the optional Mir adapter as shown in the [package examples](../README.md#borrowing-draws). The separate layout models independently backed chains. Neither caller needs to convert the fit. Keep the backing buffers alive and stable through the call.
+Use one scalar parameter at a time. For a DStan-style buffer, reshape to the saved shape and select the posterior rows and column. The slice retains the row stride and the warmup gap. CmdStanD v0.3.0 already uses the packed layout.
+
+Use `fit.column(name).byChain` or the optional Mir adapter as shown in the [package examples](../docs/clients.md). The separate layout models independently backed chains. Neither caller needs to convert the fit. Keep the backing buffers alive and stable through the call.
 
 ```d
 import mir.ndslice : sliced;
@@ -43,7 +47,9 @@ void main()
 
 ## Paired FFT backends
 
-The [FFT driver](fft.py) extends the [persistence benchmark](source/persistence.d) with a separate [worker](fft.d) for each mode. It uses Python 3 and LDC directly so the native and optional configurations can run side by side without changing the DUB project. Run from the repository root with the path to the dfft source tree. For current comparisons use the [v0.3.0 release](https://github.com/jmh530/dfft/releases/tag/v0.3.0) or the package directory resolved by DUB. The timings below retain their original revisions. The commands below use PowerShell and Ubuntu WSL and assume logical CPU 2 is available.
+The [FFT driver](fft.py) extends the [persistence benchmark](source/persistence.d) with a separate [worker](fft.d) for each mode. It uses Python 3 and LDC directly so the native and optional configurations can run side by side without changing the DUB project. Run from the repository root with the path to the dfft source tree.
+
+For current comparisons use the [v0.3.0 release](https://github.com/jmh530/dfft/releases/tag/v0.3.0) or the package directory resolved by DUB. The timings below retain their original revisions. The commands below use PowerShell and Ubuntu WSL and assume logical CPU 2 is available.
 
 ```powershell
 $ldc = 'C:/Program Files/LDC 1.43/bin/ldc2.exe'
@@ -62,11 +68,17 @@ try {
 wsl -d Ubuntu -- taskset -c 2 python3 benchmarks/fft.py $ubuntu /mnt/c/Users/ss4jo/Documents/Github/dfft > build/fft/ubuntu.csv
 ```
 
-DPosterior `bb53157`, dfft `8f24275`, LDC 1.43.0 (LLVM 22.1.8), Windows x64 and Ubuntu x86-64 under WSL on the same Core Ultra 7 258V. Both builds use `-O3 -mcpu=native -release -enable-inlining -boundscheck=on -i -preview=dip1000`. Only the optional build adds the dfft import path and `--d-version=DPosteriorDfft`, matching the [dfft configuration](../dub.sdl). The native executable also runs the direct reference with `McmcWorkspace(4 * n)`. Both paired backends use `McmcWorkspace(4 * n, n)`.
+DPosterior `bb53157`, dfft `8f24275`, LDC 1.43.0 (LLVM 22.1.8), Windows x64 and Ubuntu x86-64 under WSL on the same Core Ultra 7 258V. Both builds use `-O3 -mcpu=native -release -enable-inlining -boundscheck=on -i -preview=dip1000`.
 
-Each signal resets the persistence study's LCG to 4729. Four chains use the innovations alone, AR(0.99) starting from zero or innovations plus a deterministic trend `10 * i / n + 0.125 * chain` with zero-based indices. Each worker warms up once per case. Twelve matched rounds alternate the two FFT modes and rotate the direct reference through all three positions. Each permutation runs twice. Timing covers one diagnostic including ranking where applicable. Process startup, fixture and workspace construction, pipe traffic and checks are outside the timer.
+Only the optional build adds the dfft import path and `--d-version=DPosteriorDfft`, matching the [dfft configuration](../dub.sdl). The native executable also runs the direct reference with `McmcWorkspace(4 * n)`. Both paired backends use `McmcWorkspace(4 * n, n)`.
 
-The summary gives median microseconds and the median of **100 × (1 − dfft time / native time)** across matched rounds. Positive values mean less time with dfft. The `dfft_faster_trials` column counts rounds in which dfft took strictly less time than native. Ties do not count. Raw timings, values, errors and construction bytes go to `build/fft/{win32,linux}/trials.csv`. The table shows percentage savings for bulk, tail, 25th-percentile and mean ESS and MCSE of the mean.
+Each signal resets the persistence study's LCG to 4729. Four chains use the innovations alone, AR(0.99) starting from zero or innovations plus a deterministic trend `10 * i / n + 0.125 * chain` with zero-based indices. Each worker warms up once per case.
+
+Twelve matched rounds alternate the two FFT modes and rotate the direct reference through all three positions. Each permutation runs twice. Timing covers one diagnostic including ranking where applicable. Process startup, fixture and workspace construction, pipe traffic and checks are outside the timer.
+
+The summary gives median microseconds and the median of **100 × (1 − dfft time / native time)** across matched rounds. Positive values mean less time with dfft. The `dfft_faster_trials` column counts rounds in which dfft took strictly less time than native.
+
+Ties do not count. Raw timings, values, errors and construction bytes go to `build/fft/{win32,linux}/trials.csv`. The table shows percentage savings for bulk, tail, 25th-percentile and mean ESS and MCSE of the mean.
 
 | Host | n | Signal | Bulk | Tail | Q25 | Mean | MCSE |
 | --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |
@@ -83,9 +95,13 @@ The summary gives median microseconds and the median of **100 × (1 − dfft tim
 | Ubuntu | 8,192 | AR | 7.10 | 7.80 | 11.15 | 24.04 | 19.47 |
 | Ubuntu | 8,192 | Trend | 8.20 | 13.81 | 11.22 | 17.75 | 17.90 |
 
-For the 8,192-draw trend, median bulk ESS times for direct, native and dfft were 60.05, 5.95 and 5.63 ms on Windows and 96.91, 10.81 and 9.94 ms on Ubuntu. The smaller gains varied across trials. For 8,192-draw bulk ESS, dfft was faster in 8 of 12 rounds for each persistent signal on each platform. Both FFT paths avoid long direct sums. The additional dfft saving was generally larger for mean ESS, which skips ranking. Independent noise can stop before the lag-64 switch, and halves shorter than 512 always use direct sums. Small differences on noise can reflect scheduling and code layout. These are single-host warm runs with one process per mode. WSL affinity selects a virtual CPU.
+For the 8,192-draw trend, median bulk ESS times for direct, native and dfft were 60.05, 5.95 and 5.63 ms on Windows and 96.91, 10.81 and 9.94 ms on Ubuntu. The smaller gains varied across trials. For 8,192-draw bulk ESS, dfft was faster in 8 of 12 rounds for each persistent signal on each platform. Both FFT paths avoid long direct sums.
 
-Maximum relative error against direct sums was 7.78 × 10⁻¹⁶ or less on both platforms (limit 10⁻¹¹). Each timed result also matched its warmup exactly. This sample cannot bound errors near a lag truncation decision. Construction used 204,800 and 794,624 thread GC bytes for direct workspaces at 2,049 and 8,192 draws respectively. Both FFT configurations used 348,160 and 1,069,056 bytes respectively. All repeated calls used zero additional thread GC bytes. The counter excludes non-GC memory and does not measure peak footprint.
+The additional dfft saving was generally larger for mean ESS, which skips ranking. Independent noise can stop before the lag-64 switch, and halves shorter than 512 always use direct sums. Small differences on noise can reflect scheduling and code layout. These are single-host warm runs with one process per mode. WSL affinity selects a virtual CPU.
+
+Maximum relative error against direct sums was 7.78 × 10⁻¹⁶ or less on both platforms (limit 10⁻¹¹). Each timed result also matched its warmup exactly. This sample cannot bound errors near a lag truncation decision.
+
+Construction used 204,800 and 794,624 thread GC bytes for direct workspaces at 2,049 and 8,192 draws respectively. Both FFT configurations used 348,160 and 1,069,056 bytes respectively. All repeated calls used zero additional thread GC bytes. The counter excludes non-GC memory and does not measure peak footprint.
 
 The table above predates the change to size FFT buffers from retained draws. For four chains of 2,049 draws the FFT now uses 2,048 points instead of 4,096, saving 65,536 bytes. The 8,192-draw case keeps its original transform size.
 
@@ -93,7 +109,9 @@ The earlier dfft study used DPosterior `90244ff` diagnostics with draft spectrum
 
 ## Local release candidate measurements
 
-Base 4b75367 with the uncommitted release candidate, Windows 11 x86-64 build 26300, Core Ultra 7 258V, DUB 1.42.0, LDC 1.43.0 release defaults, LLVM 22.1.8, no extra flags. The benchmark modules have SHA-256 prefixes e3ae8a36b7b5 (layouts) and 2e7fc1ef3027 (persistence) with Windows line endings. Released mir-stat 0.3.1, mir-algorithm 3.22.5 and mir-core 1.7.4. Available physical memory exceeded 21 GiB before timing. Payload estimates below exclude process overhead. Peak working set was not measured.
+These measurements used an early release candidate based on `4b75367` with uncommitted changes. The machine ran Windows 11 x86-64 build 26300 on a Core Ultra 7 258V. The build used DUB 1.42.0 and the LDC 1.43.0 release defaults (LLVM 22.1.8). The benchmark modules have SHA-256 prefixes e3ae8a36b7b5 (layouts) and 2e7fc1ef3027 (persistence) with Windows line endings.
+
+The benchmark used mir-stat 0.3.1, mir-algorithm 3.22.5 and mir-core 1.7.4. Available physical memory exceeded 21 GiB before timing. Payload estimates below exclude process overhead. Peak working set was not measured.
 
 ```powershell
 ./build/draw-layouts.exe scores
@@ -106,7 +124,9 @@ dub build --root=benchmarks/compare --build=release --skip-registry=all --compil
 
 ### Persistence and lag strategy
 
-The standalone driver and optional comparison use the same bulk ESS workload. The comparison adds [CmdStanD v0.3.0](https://github.com/jmh530/cmdstand/blob/v0.3.0/source/cmdstan/convergence.d). Each fixture initializes a 32-bit LCG to 5489, advances by 1664525 times state plus 1013904223 modulo 2³², and divides by 2³¹ then subtracts one. Each chain starts at zero and adds the innovation to the previous value times −.8, 0, .9 or .9999. There is no burn-in. This deliberately includes transient drift. One and four chains, 128 to 16,384 draws each. Every mode warms up against the direct value before five rotating rounds. Repetitions are max(1, floor(8192 / total draws)). Timings include ranking, split handling and any FFTs. They exclude initialization, fixture generation and reporting. The checksum uses every repetition.
+The standalone driver and optional comparison use the same bulk ESS workload. The comparison adds [CmdStanD v0.3.0](https://github.com/jmh530/cmdstand/blob/v0.3.0/source/cmdstan/convergence.d). Each fixture initializes a 32-bit LCG to 5489, advances by 1664525 times state plus 1013904223 modulo 2³², and divides by 2³¹ then subtracts one. Each chain starts at zero and adds the innovation to the previous value times −.8, 0, .9 or .9999.
+
+There is no burn-in. This deliberately includes transient drift. One and four chains, 128 to 16,384 draws each. Every mode warms up against the direct value before five rotating rounds. Repetitions are max(1, floor(8192 / total draws)). Timings include ranking, split handling and any FFTs. They exclude initialization, fixture generation and reporting. The checksum uses every repetition.
 
 Four-chain bulk ESS, median milliseconds with minimum–maximum in parentheses.
 
@@ -118,22 +138,30 @@ Four-chain bulk ESS, median milliseconds with minimum–maximum in parentheses.
 | 16,384 | .9999 | 132.72 (131.41–136.65) | 7.47 (7.36–7.66) | 7.11 (6.66–10.50) |
 | 16,384 | 0 | 4.73 (4.69–6.10) | 4.71 (4.65–4.76) | 4.74 (4.71–4.76) |
 
-Direct sums are cheap when the positive sequence ends early. With `McmcWorkspace(total, iterations)` we adopted the client's starting heuristic of switching at lag 64 for halves of at least 512. The table supports this conservative policy on persistent data without establishing an optimal threshold. An unconditional transform pays for unused lags on independent traces. Direct-only remains available with the ordinary one-argument workspace and allocating functions. All comparisons passed relative checks of 2e−11 for the double FFT and 1e−6 for CmdStanD. The first budget allows rounding over tens of thousands of terms. The client uses Phobos FFT with single-precision roots, so its check allows several float rounding units. These checks cannot bound discontinuities near truncation.
+Direct sums are cheap when the positive sequence ends early. With `McmcWorkspace(total, iterations)` we adopted the client's starting heuristic of switching at lag 64 for halves of at least 512. The table supports this conservative policy on persistent data without establishing an optimal threshold. An unconditional transform pays for unused lags on independent traces.
 
-Phobos Fft's safety and allocation contracts prevent calling it directly from the existing pure, safe, allocation-free kernel. The original private radix-two transform used for these timings precomputes double roots, pads each centered half to at least twice its length, accumulates power across halves and transforms once more. This computes linear autocovariances with one reusable buffer set. The mathematical basis is the autocorrelation theorem. Near-zero FFT pairs are checked directly. For 4 × 16,384, the workspace adds 524,288 bytes of FFT scratch to 1,572,864 bytes for ranks and values. Construction and trigonometric setup are outside these repeated-call timings.
+Direct-only remains available with the ordinary one-argument workspace and allocating functions. All comparisons passed relative checks of 2e−11 for the double FFT and 1e−6 for CmdStanD. The first budget allows rounding over tens of thousands of terms. The client uses Phobos FFT with single-precision roots, so its check allows several float rounding units. These checks cannot bound discontinuities near truncation.
+
+Phobos Fft's safety and allocation contracts prevent calling it directly from the existing pure, safe, allocation-free kernel. The original private radix-two transform used for these timings precomputes double roots, pads each centered half to at least twice its length, accumulates power across halves and transforms once more.
+
+This computes linear autocovariances with one reusable buffer set. The mathematical basis is the autocorrelation theorem. Near-zero FFT pairs are checked directly. For 4 × 16,384, the workspace adds 524,288 bytes of FFT scratch to 1,572,864 bytes for ranks and values. Construction and trigonometric setup are outside these repeated-call timings.
 
 The [current FFT backends](../docs/analysis.md#fft-backends) process two split traces per forward transform. The numbers above predate pairing and the optional dfft configuration.
 
 ### Sharing ranks and choosing a layout
 
-The diagnostics mode uses the coordinate hash and rotating method below, validates before timing and checks results after each batch. Combined requests modern R-hat, bulk ESS and tail ESS in one summary. Individual calls compute the same three separately. Each result contributes to the checksum. All modes reuse work except allocating, which includes GC allocation on a strided Mir view. The native column uses the Phobos-only drawColumn. Four chains of 1,000 with 17 warmup rows, median ms for 100 selected parameters.
+The diagnostics mode uses the coordinate hash and rotating method below, validates before timing and checks results after each batch. Combined requests modern R-hat, bulk ESS and tail ESS in one summary. Individual calls compute the same three separately.
+
+Each result contributes to the checksum. All modes reuse work except allocating, which includes GC allocation on a strided Mir view. The native column uses the Phobos-only drawColumn. Four chains of 1,000 with 17 warmup rows, median ms for 100 selected parameters.
 
 | Width | Native combined | Native individual | Mir strided combined | Packed | Separate | Allocating |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 100 | 33.39 (32.35–37.46) | 71.65 (67.97–76.32) | 33.22 (32.91–35.96) | 33.50 | 33.59 | 35.10 |
 | 10,000 | 37.07 (36.25–39.65) | 75.30 (74.77–80.56) | 36.57 (35.64–42.10) | 33.75 | 35.75 | 39.86 |
 
-One native parameter at width 10,000 took .193 ms for bulk ESS and .321 ms combined versus .641 ms for three separate calls. The native and Mir strided ranges overlap. Shared sorting and scores explain a much larger difference than the adapter choice. The score-only benchmark evaluated 4,000 reflected Blom ranks 50 times per round. Median times were .0468 ms (.0461–.0483) for Phobos and .0310 ms (.0303–.0332) for Mir. Both agreed within eight double epsilons scaled by max(1, magnitude). That small kernel saving alone does not justify a second estimator implementation.
+One native parameter at width 10,000 took .193 ms for bulk ESS and .321 ms combined versus .641 ms for three separate calls. The native and Mir strided ranges overlap. Shared sorting and scores explain a much larger difference than the adapter choice.
+
+The score-only benchmark evaluated 4,000 reflected Blom ranks 50 times per round. Median times were .0468 ms (.0461–.0483) for Phobos and .0310 ms (.0303–.0332) for Mir. Both agreed within eight double epsilons scaled by max(1, magnitude). That small kernel saving alone does not justify a second estimator implementation.
 
 ## Historical layout study
 
@@ -141,11 +169,17 @@ The following measurements predate this release candidate. The old direct-only a
 
 ## Method
 
-Windows 11 Pro, Core Ultra 7 258V, LDC 1.43.0 (LLVM 22.1.8), DUB 1.42.0 release defaults (`releaseMode`, `inline`, `optimize`, `warningsAsErrors`, no extra D flags), native D, mir-algorithm 3.22.5 and mir-core 1.7.4. These measurements predate extraction into dposterior and used libmir/mir-stat b5a35cd36af792342380361cf794948dadb77564. The standalone package builds against released mir-stat 0.3.1. Its quantile and normal quantile implementations may differ. Four chains, coordinate hash seeded with 5489, values on a binary grid in [-1, 1). The principal cases have 1,000 retained draws per chain and 17 warmup rows filled with 1e90. Odd-length checks cover both zero and nonzero warmup. The long case has 10,000 retained draws per chain with no warmup.
+Windows 11 Pro, Core Ultra 7 258V, LDC 1.43.0 (LLVM 22.1.8), DUB 1.42.0 release defaults (`releaseMode`, `inline`, `optimize`, `warningsAsErrors`, no extra D flags), native D, mir-algorithm 3.22.5 and mir-core 1.7.4. These measurements predate extraction into dposterior and used libmir/mir-stat b5a35cd36af792342380361cf794948dadb77564. The standalone package builds against released mir-stat 0.3.1.
 
-The layout study checks the physical layouts before and after the run. The timed loop excludes setup, column name lookup, reference calculations and validation. One warmup precedes five rotating rounds. CSV times are milliseconds per pass, normalized by the number of repetitions. Select one, approximately 10% (at least two), or all columns at regular offsets. Quantile selection always refills mutable scratch, so strided quantiles already include gathering. The all-column transpose writes a separate buffer in 32-column blocks. Hardware cache state and scheduling are uncontrolled.
+Its quantile and normal quantile implementations may differ. Four chains, coordinate hash seeded with 5489, values on a binary grid in [-1, 1). The principal cases have 1,000 retained draws per chain and 17 warmup rows filled with 1e90. Odd-length checks cover both zero and nonzero warmup. The long case has 10,000 retained draws per chain with no warmup.
 
-The moment kernel uses identical sequential sums and sums of squares for these bounded, centered inputs. The grid keeps both sums exact at these sizes. A centered two-pass reference checks sample variance. This raw moment formula is unsuitable for general large-offset data. The other checks use full sorting with linear interpolation at five probabilities and per-chain first differences. An absolute tolerance of 2e-11 allows accumulated rounding in the centered reference over up to 40,000 values and interpolation at fractional indices. All checks passed.
+The layout study checks the physical layouts before and after the run. The timed loop excludes setup, column name lookup, reference calculations and validation. One warmup precedes five rotating rounds. CSV times are milliseconds per pass, normalized by the number of repetitions.
+
+Select one, approximately 10% (at least two), or all columns at regular offsets. Quantile selection always refills mutable scratch, so strided quantiles already include gathering. The all-column transpose writes a separate buffer in 32-column blocks. Hardware cache state and scheduling are uncontrolled.
+
+The moment kernel uses identical sequential sums and sums of squares for these bounded, centered inputs. The grid keeps both sums exact at these sizes. A centered two-pass reference checks sample variance. This raw moment formula is unsuitable for general large-offset data.
+
+The other checks use full sorting with linear interpolation at five probabilities and per-chain first differences. An absolute tolerance of 2e-11 allows accumulated rounding in the centered reference over up to 40,000 values and interpolation at fractional indices. All checks passed.
 
 ## Layout study
 
@@ -202,21 +236,29 @@ Median ms for 100 regularly spaced parameters out of 10,000, four chains of 1,00
 | essMean | 3.21 | 6.64 (5.81–8.01) | 2.91 | 7.09 |
 | mcseMean | 5.31 | 8.74 (8.11–10.28) | 5.25 | 9.45 |
 
-For all 100 parameters of the narrower fit, modern R-hat took 60.04 ms strided and 60.34 ms separate. Rank transformations and sorting account for much of the work. Use the borrowed layout by default and reserve full conversion for a caller that can amortize it across many operations. These synthetic, weakly correlated draws do not predict the cost for slowly mixing chains. Direct lag sums can take quadratic time. FFT acceleration and sharing ranks across multiple estimators were not measured.
+For all 100 parameters of the narrower fit, modern R-hat took 60.04 ms strided and 60.34 ms separate. Rank transformations and sorting account for much of the work. Use the borrowed layout by default and reserve full conversion for a caller that can amortize it across many operations.
+
+These synthetic, weakly correlated draws do not predict the cost for slowly mixing chains. Direct lag sums can take quadratic time. FFT acceleration and sharing ranks across multiple estimators were not measured.
 
 On 64-bit targets `McmcWorkspace(4000)` has 96 kB of payload, a double and a (value, index) pair per observation. Pass it by value and reuse sequentially. Copies share memory. The workspace calls are tested under `@nogc`. Without a workspace, raw split statistics need 32 kB and sorted statistics need 96 kB for this example. E-BFMI streams a single chain without a workspace.
 
 ### Reference checks
 
-`reference.R` records the fixtures for R 4.3.3 and posterior 1.8.1. The tests compare all six estimates on nine matrices, including ties, odd and short lengths, shifts, scale changes and constant chains. The two layouts agreed exactly. Across 51 finite values the largest absolute difference divided by max(1, absolute reference) was below 1.76e-15 on LDC. The regression tolerance is 2e-12 to allow for FFT versus direct summation and numerical library differences. The remaining results agreed on NaN or infinity. E-BFMI uses the sum of squared increments divided by the sum of centered squares, checked independently for [1, 2, 4] and extreme rescalings.
+`reference.R` records the fixtures for R 4.3.3 and posterior 1.8.1. The tests compare all six estimates on nine matrices, including ties, odd and short lengths, shifts, scale changes and constant chains. The two layouts agreed exactly. Across 51 finite values the largest absolute difference divided by max(1, absolute reference) was below 1.76e-15 on LDC.
 
-Raw and rank-normalized split R-hat use sample variance within halves and between half means. Modern R-hat takes the maximum of rank-normalized and folded rank-normalized results. Average ranks use the Blom correction. Tail ESS takes the minimum of ESS for draws at or below the pooled 5% type 7 quantile and draws at or above the 95% quantile. Mean MCSE divides the full pooled sample standard deviation by the square root of raw mean ESS. ESS uses biased autocovariances, Geyer's positive monotone pairs, the final even lag and the posterior cap of retained count times its base-10 logarithm.
+The regression tolerance is 2e-12 to allow for FFT versus direct summation and numerical library differences. The remaining results agreed on NaN or infinity. E-BFMI uses the sum of squared increments divided by the sum of centered squares, checked independently for [1, 2, 4] and extreme rescalings.
+
+Raw and rank-normalized split R-hat use sample variance within halves and between half means. Modern R-hat takes the maximum of rank-normalized and folded rank-normalized results. Average ranks use the Blom correction. Tail ESS takes the minimum of ESS for draws at or below the pooled 5% type 7 quantile and draws at or above the 95% quantile.
+
+Mean MCSE divides the full pooled sample standard deviation by the square root of raw mean ESS. ESS uses biased autocovariances, Geyer's positive monotone pairs, the final even lag and the posterior cap of retained count times its base-10 logarithm.
 
 Differences from posterior outside these fixtures are possible. The D functions reject any nonfinite input before splitting and use exact degeneracy for constants, while posterior uses an absolute epsilon test. Raw variance calculations can overflow or underflow at extreme finite scales. Near a zero autocorrelation pair, rounding can change which lags enter ESS.
 
 ## Reusing the draw layout
 
-The `metadata` mode measures construction plus one of 16 rotating column lookups. Both paths use the same preallocated buffer of four chains by eight rows with two warmup rows. The fresh path builds a `Draws` index each time. The reuse path builds one `DrawLayout` before timing and calls `bind` for each fit. Each round alternates the run order and checks the sum of column indices. The table shows medians over seven measured rounds after warmup on Windows x86-64 with LDC 1.43.0 in release mode.
+The `metadata` mode measures construction plus one of 16 rotating column lookups. Both paths use the same preallocated buffer of four chains by eight rows with two warmup rows. The fresh path builds a `Draws` index each time.
+
+The reuse path builds one `DrawLayout` before timing and calls `bind` for each fit. Each round alternates the run order and checks the sum of column indices. The table shows medians over seven measured rounds after warmup on Windows x86-64 with LDC 1.43.0 in release mode.
 
 | Columns | Names | Fresh | Reused | Fresh GC bytes per fit | Reused GC bytes per fit |
 | ---: | --- | ---: | ---: | ---: | ---: |

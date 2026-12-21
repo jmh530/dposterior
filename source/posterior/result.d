@@ -42,6 +42,8 @@ struct DrawLayout
     private immutable(Labels)* labels;
 
     /++
+    Index the column names once for reuse with multiple fits.
+
     Params:
         names = Flattened column names in saved order, including diagnostics.
     Returns: A reusable layout with an immutable name and component index.
@@ -59,6 +61,8 @@ struct DrawLayout
     }
 
     /++
+    Attach a new draw buffer to this layout without rebuilding the name index.
+
     Params:
         values = Mutable storage in chain, saved row, column order. Keep
             the buffer live and stable for the lifetime of the result.
@@ -130,7 +134,7 @@ struct Draws
         names = Immutable flattened names in output order, including diagnostic columns. The result shares this slice.
         shape = Number of chains, saved rows per chain and columns. Their product must equal values.length.
         savedWarmup = Number of leading warmup rows in each chain, zero by default.
-    Returns: A Draws with the supplied layout. Mutable draws have writable numerical elements.
+    Returns: A `Draws` result with the supplied layout. Mutable draws have writable numerical elements.
     Throws: Exception for overflowing dimensions, mismatched names or storage, or excess warmup.
     */
     this(return scope double[] values, return scope immutable(string)[] names,
@@ -209,6 +213,8 @@ struct Draws
     }
 
     /++
+    Compare the saved observations and their layout.
+
     Params:
         other = Result to compare by layout and stored values.
     Returns: True when names, dimensions, warmup and values match. The
@@ -238,7 +244,7 @@ struct Draws
 
     /// Returns: A slice of all numerical elements in chain, saved row, column order.
     @property inout(double)[] values() inout return scope @safe pure nothrow @nogc { return storage; }
-    /// Returns: Immutable diagnostic and flattened Stan output names in column order.
+    /// Returns: Immutable column names in saved order, including any diagnostic columns.
     @property immutable(string)[] names() const return scope @safe pure nothrow @nogc { return columnNames; }
     /// Returns: A read-only reference to the chain, saved-row and column counts, immutable for immutable draws.
     @property ref inout(const(size_t[3])) shape() inout scope return @safe pure nothrow @nogc { return dimensions; }
@@ -278,6 +284,8 @@ struct Draws
     @property auto all(this R)() return scope { return sampling.all; }
 
     /++
+    Select and reorder variables from the sampling rows.
+
     Params:
         requested = Distinct variable or scalar names in desired order.
     Returns: A sampling view with shared values and new selection metadata.
@@ -289,6 +297,8 @@ struct Draws
     }
 
     /++
+    Look up a scalar or structured variable by name, excluding warmup.
+
     Params:
         name = Scalar name or base of a rectangular sequence of dotted
             one-based coordinates in first-coordinate-fastest order.
@@ -298,6 +308,8 @@ struct Draws
     auto opIndex(this R)(scope string name) return scope { return sampling[name]; }
 
     /++
+    Select a scalar column by position, excluding warmup.
+
     Params:
         j = Zero-based column index below length.
     Returns: A scalar variable over sampling rows.
@@ -305,8 +317,10 @@ struct Draws
     auto opIndex(this R)(size_t j) return scope { return sampling[j]; }
 
     /**
+    Find the first column with this exact name.
+
     Params:
-        name = Exact, case-sensitive diagnostic or flattened Stan output name.
+        name = Exact column name, including any component indices. Lookup is case-sensitive.
     Returns: The zero-based index of the first matching column.
     Throws: Exception if the name is absent.
     */
@@ -330,6 +344,8 @@ struct Draws
     }
 
     /**
+    Read one saved value by chain, row and column, counting warmup rows.
+
     Params:
         chain = Zero-based chain index.
         draw = Zero-based saved draw index.
@@ -351,10 +367,12 @@ struct Draws
     }
 
     /**
+    Read one saved value by chain, row and name, counting warmup rows.
+
     Params:
         chain = Zero-based chain index.
         draw = Zero-based saved row index, including saved warmup.
-        name = Exact diagnostic or flattened Stan output name.
+        name = Exact column name, including any component indices.
     Returns: The value at the requested row in the first matching column.
     Throws: Exception for an unknown name or out-of-range coordinates.
     */
@@ -370,6 +388,8 @@ struct Draws
     }
 
     /**
+    View every saved row of one chain as a flat slice.
+
     Params:
         chain = Zero-based chain index.
     Returns: A flat slice of all saved rows in the chain, with shape[2] consecutive values per row.
@@ -391,6 +411,8 @@ struct Draws
     }
 
     /**
+    View only the warmup rows saved for one chain.
+
     Params:
         chain = Zero-based chain index.
     Returns: A flat slice of this chain's saved warmup rows, empty when savedWarmup is zero.
@@ -408,6 +430,8 @@ struct Draws
     }
 
     /**
+    View the sampling rows of one chain without its warmup prefix.
+
     Params:
         chain = Zero-based chain index.
     Returns: A flat slice of the chain's rows following saved warmup, empty if all rows are warmup.
@@ -425,10 +449,12 @@ struct Draws
     }
 
     /**
+    Read a named column across the sampling rows of one chain.
+
     Params:
         T = Inferred type of the receiving Draws, including its qualifiers.
         chain = Zero-based chain index.
-        name = Exact diagnostic or flattened Stan output name.
+        name = Exact column name, including any component indices.
     Returns: A borrowed random-access range over one posterior value per row in the first
         matching column. Successive elements are shape[2] doubles apart. A mutable result
         yields writable elements. The range is empty when the chain has no posterior rows.
@@ -526,6 +552,8 @@ struct Variable(T)
     }
 
     /++
+    Select one scalar component using zero-based coordinates.
+
     Params:
         indices = One zero-based coordinate per component dimension.
     Returns: A scalar view sharing the phase and backing values.
@@ -546,6 +574,8 @@ struct Variable(T)
     }
 
     /++
+    Read the iterations of one chain for a scalar variable.
+
     Params:
         chain = Zero-based chain below length. Select a scalar component first.
     Returns: A read-only strided series of iterations for that chain.

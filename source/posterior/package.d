@@ -21,6 +21,8 @@ $(UL
 
 For Mir ndslice views, add the `dposterior:mir` dependency and import
 `posterior.mir` separately. Its documentation builds as `mir.html`.
+For argument binding, add `dposterior:functional` and import
+`posterior.functional`. Its documentation builds as `functional.html`.
 +/
 module posterior;
 public import posterior.diagnostics;
