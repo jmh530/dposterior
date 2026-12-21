@@ -46,6 +46,8 @@ jobs:
         run: dub run --root=examples/dfft --build=release "--compiler=${{ env.DC }}"
       - name: Test the Mir adapter
         run: dub test :mir "--compiler=${{ env.DC }}"
+      - name: Check the treatment effect with Mir draws and dfft
+        run: dub run --root=examples/mir-dfft --build=release "--compiler=${{ env.DC }}"
       - name: Check out DStan v0.2.0 for the documented client example
         if: runner.os == 'Linux' && startsWith(matrix.dc, 'dmd-')
         uses: actions/checkout@v4
