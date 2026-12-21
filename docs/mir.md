@@ -1,6 +1,6 @@
 # Using Mir slices
 
-[Back to DPosterior](../README.md) · [Named draws](#named-draws) · [Structured variables](#structured-variables)
+[Back to DPosterior](../README.md) · [Named draws](#named-draws) · [Structured variables](#structured-variables) · [Mir and dfft](#mir-and-dfft)
 
 If you already have a two-dimensional Mir slice indexed by chain and iteration, pass it directly to a core estimator. Add the adapter for named three-dimensional data or to convert DPosterior results to Mir views.
 
@@ -48,3 +48,23 @@ auto trace = fit.select("theta").all.asMir["theta"];
 ```
 
 For CmdStanD, see the [client guide](clients.md#cmdstand-v040).
+
+## Mir and dfft
+
+The [combined example](../examples/mir-dfft/app.d) simulates two chains of treatment and control draws. Both groups share a fast oscillation. Subtracting control from treatment at each iteration cancels it and reveals a slower cycle around a mean effect of +2.
+
+```sh
+dub run --root=examples/mir-dfft --build=release
+```
+
+```text
+ESS for the mean effect across 4096 draws: 25.72
+Strongest cycle in chain 1: 512.0 iterations
+```
+
+The two calculations use dfft in different ways.
+
+- `essMean` reads the paired Mir views across both chains. The [DUB configuration](../examples/mir-dfft/dub.sdl) selects dfft for long lag sequences. DPosterior uses its own workspace and the example checks the result against direct lag sums.
+- To inspect the cycle, the example copies just the first chain's differences into a contiguous Mir vector. [dfft 0.3.0](https://github.com/jmh530/dfft/blob/v0.3.0/docs/mir.md) provides `rcRfft` through `dfft_mir`. It returns reference-counted frequency bins. Bin zero represents the constant component. The strongest remaining bin is 4, or four cycles in 2,048 iterations.
+
+These deterministic signals illustrate the calculations. The reported ESS is not evidence of convergence.

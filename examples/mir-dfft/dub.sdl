@@ -1,0 +1,8 @@
+name "posterior-mir-dfft"
+targetType "executable"
+targetPath "../../build"
+sourceFiles "app.d"
+dependency "dposterior" path="../.."
+dependency "dposterior:mir" path="../.."
+dependency "dfft" version="~>0.3.0"
+subConfiguration "dposterior" "dfft"

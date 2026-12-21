@@ -108,4 +108,4 @@ Keep the direct `dposterior` dependency even when using `dposterior:mir` so DUB 
 
 Pass `McmcWorkspace(totalDraws, iterationsPerChain)` to the usual diagnostics or summaries. Both backends start with direct lag sums and switch to an FFT only for sufficiently long lag sequences. The one-argument workspace always uses direct sums. The default build uses its own FFT and has no dfft dependency.
 
-Run `dub run --root=examples/dfft --build=release` to [compare the results with direct sums](../examples/dfft/app.d).
+Run `dub run --root=examples/dfft --build=release` to [compare the results with direct sums](../examples/dfft/app.d). For a paired analysis and a frequency spectrum, see [Mir and dfft](mir.md#mir-and-dfft).
