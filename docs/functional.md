@@ -11,7 +11,7 @@ dependency "dposterior" version="~>0.1.1"
 dependency "dposterior:functional" version="~>0.1.1"
 ```
 
-```d
+```d run=functional
 import posterior : essQuantile, posteriorQuantile;
 import posterior.functional : bindArgs, Unbound;
 

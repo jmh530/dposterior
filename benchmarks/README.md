@@ -22,7 +22,7 @@ Use one scalar parameter at a time. For a DStan-style buffer, reshape to the sav
 
 Use `fit.column(name).byChain` or the optional Mir adapter as shown in the [package examples](../docs/clients.md). The separate layout models independently backed chains. Neither caller needs to convert the fit. Keep the backing buffers alive and stable through the call.
 
-```d
+```d run=mir
 import mir.ndslice : sliced;
 import posterior.diagnostics;
 

@@ -16,7 +16,7 @@ Start with `import posterior;` to use all seven core modules. For a smaller set 
 
 For one estimate, let DPosterior allocate scratch space. For repeated calls, allocate a workspace once with capacity for all draws of one scalar across all chains.
 
-```d
+```d run=core
 import posterior;
 import std.stdio : writeln;
 

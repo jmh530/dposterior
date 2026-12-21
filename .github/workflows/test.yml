@@ -46,6 +46,19 @@ jobs:
         run: dub run --root=examples/dfft --build=release "--compiler=${{ env.DC }}"
       - name: Test the Mir adapter
         run: dub test :mir "--compiler=${{ env.DC }}"
+      - name: Check out DStan v0.2.0 for the documented client example
+        if: runner.os == 'Linux' && startsWith(matrix.dc, 'dmd-')
+        uses: actions/checkout@v4
+        with:
+          repository: jmh530/dstan
+          ref: e9fd6de0254ab1b25ecbb5102e4fecd2a3975c1a
+          path: build/dstan-0.2.0
+          persist-credentials: false
+      - name: Check local links, run Markdown examples and build Ddoc
+        if: runner.os == 'Linux' && startsWith(matrix.dc, 'dmd-')
+        run: |
+          python -B tests/test_docs.py
+          python tests/docs.py --compiler "${{ env.DC }}"
       - name: Check borrowed Mir views with DIP1000
         if: startsWith(matrix.dc, 'dmd-')
         env:
