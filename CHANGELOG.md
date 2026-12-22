@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+Fixed rounding of subnormal means and sample standard deviations on LDC. Two distinct draws near zero could produce a sample standard deviation of zero.
+
 ## 0.1.1 (2026-12-20)
 
 DPosterior and its `mir` and `functional` subpackages now use the [BSD 3-Clause License](LICENSE). The [v0.1.0 release](https://github.com/jmh530/dposterior/blob/v0.1.0/LICENSE) remains available under Apache-2.0. The [DStan notice](THIRD_PARTY_NOTICES.md) is unchanged.

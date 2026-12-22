@@ -40,7 +40,30 @@ package T binaryScale(T)(T x, int exponent) @safe pure nothrow @nogc
     if (isFloatingPoint!T)
 {
     import std.math : ldexp;
-    return x == 0 || !exponent ? x : ldexp(x, exponent);
+    if (x == 0 || !exponent)
+        return x;
+    const result = ldexp(x, exponent);
+    // LDC 1.43 can truncate subnormal results. Keep values down to half
+    // the smallest subnormal in the normal range until the final multiply.
+    if (exponent < 0 && abs(result) < T.min_normal)
+        return ldexp(x, exponent + T.mant_dig) * (T.epsilon / 2);
+    return result;
+}
+
+@safe pure nothrow @nogc unittest
+{
+    import std.math : signbit;
+    import std.meta : AliasSeq;
+
+    foreach (T; AliasSeq!(float, double, real))
+    {
+        enum T u = T.min_normal * T.epsilon;
+        assert(binaryScale(3 * u, -1) == 2 * u);
+        assert(binaryScale(5 * u, -1) == 2 * u);
+        assert(binaryScale(2 * T.min_normal - u, -1) == T.min_normal);
+        const z = binaryScale(-u, -1);
+        assert(z == 0 && signbit(z));
+    }
 }
 
 package struct Observation

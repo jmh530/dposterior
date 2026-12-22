@@ -347,6 +347,17 @@ Summary summarizeDraws(uint stats = Statistic.all, C, Work = typeof(null), P = t
 
 @safe pure unittest
 {
+    // The mean rounds to the even multiple of u. The sample SD is u / sqrt(2).
+    enum u = 0x1p-1074;
+    foreach (v; [u, -u])
+    {
+        const s = summarizeDraws!(Statistic.moments)([[v, 2 * v]]);
+        assert(s.mean == 2 * v && s.sd == u);
+    }
+}
+
+@safe pure unittest
+{
     auto x = [[1., 2, 3, 1e300, 4, 5, 6]];
     const s = summarizeDraws(x);
     assert(abs(s.mcse / (s.sd / sqrt(essMean(x))) - 1) < 1e-15);
