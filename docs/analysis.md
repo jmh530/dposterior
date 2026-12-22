@@ -87,9 +87,17 @@ Tail ESS takes the smaller ESS at 5% and 95% and requires both estimates to be d
 
 [Quantile MCSE](https://mc-stan.org/posterior/reference/mcse_quantile.html) takes the .1586553 and .8413447 quantiles of Beta(1 + p ESS, 1 + (1−p) ESS) via Phobos. Multiply by N, round the lower position down and the upper up, clamp to one-based sample ranks, and return half the order-statistic gap. This can be zero for discrete draws. Rounding close to an integer can change the selected rank.
 
+### Sampler diagnostics
+
+Use one post-warmup trace per call in saved iteration order. With thinning, event counts cover only retained transitions and successive energy values may be several transitions apart. Keep chains separate even when they have the same length. The functions process independent columns, so they neither align nor truncate traces. When comparing metrics for the same draws, check that the rows match.
+
+`countDivergences` counts ones in a binary trace. `countMaxDepthHits` counts finite nonnegative integer depths greater than or equal to the configured NUTS limit. Each returns a `Nullable!size_t`. A valid trace with no events gives zero. An empty trace, any invalid value or a nonpositive limit makes the affected count null. Check `isNull` before using `get`. Skip missing columns and leave depth hits unavailable when the limit is unknown. The largest observed depth cannot tell you the configured limit.
+
 ### Energy diagnostics
 
 [E-BFMI](https://arxiv.org/abs/1604.00695) takes one post-warmup energy series of length at least two. It divides the sum of squared successive changes by the sum of squared deviations from the mean. There is no chain split, concatenation or automatic energy-column selection.
+
+In this development checkout, `eBfmi` accepts `float`, `double` and `real` traces. It uses the trace's element type for both calculation and result. Choose the precision before calling. For example, write `eBfmi([1.0, 2.0, 4.0])` for a double-precision calculation. Integer traces require explicit conversion. Both DStan and CmdStanD already supply `double` energies.
 
 [CmdStanR 1.0](https://github.com/stan-dev/cmdstanr/blob/v1.0.0/R/utils.R#L396-L432) requires at least three observations and scales this ratio by (n−1)/n. For energies `[1, 2, 3]`, DPosterior returns 1 and CmdStanR returns 2/3. Both leave the diagnostic undefined for constant energy.
 
@@ -163,6 +171,6 @@ The study used LDC 1.43.0 on Windows and Ubuntu WSL on one machine, with 2,049 a
 
 ### Numerical precision
 
-Calculations use `double`. Floats promote, large integers may lose distinctions beyond 53 bits, and extra precision from real is not promised. Convert other numeric types explicitly if needed. Rescaling protects common extreme magnitudes, including underflow of squares.
+Most estimators use `double`. Floats promote and large integers may lose distinctions beyond 53 bits. For the precision of energy calculations, see [E-BFMI](#energy-diagnostics). Convert other numeric types explicitly if needed. Rescaling protects common extreme magnitudes, including underflow of squares.
 
 Widely differing scales in the same trace can still lose small contributions. Unrepresentable results can overflow, and rounding near zero lag pairs may alter ESS truncation. No finite-sample guarantee follows from a small MCSE or R-hat near one.

@@ -14,7 +14,8 @@ $(UL
         paired transformations.)
     $(LI $(LINK2 summary.html, Summaries) for one quantity or a selection.)
     $(LI $(LINK2 diagnostics.html, Diagnostics) including R-hat, effective
-        sample size, Monte Carlo standard error and E-BFMI.)
+        sample size, Monte Carlo standard error, divergence counts, maximum
+        tree depth hits and E-BFMI.)
     $(LI $(LINK2 interval.html, Quantiles and intervals) and
         $(LINK2 probability.html, posterior probabilities).)
 )

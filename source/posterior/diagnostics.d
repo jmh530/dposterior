@@ -5,7 +5,9 @@ For R-hat, effective sample size (ESS) and Monte Carlo standard error
 (MCSE), pass equal-length chains indexed by chain and then by iteration.
 Exclude warmup first. The chains can use separate buffers or a strided
 matrix. Each estimator reads the values as doubles without reordering them.
-For E-BFMI, pass the energies of one chain at a time.
+For sampler diagnostics, pass one retained series from one chain at a time.
+The event counts and E-BFMI need no workspace. They read borrowed storage
+only during the call and count or difference only the draws saved after thinning.
 
 Split diagnostics divide each chain into two equal halves, dropping the middle observation
 when the length is odd. The folding median, tail cutoffs and pooled standard
@@ -27,11 +29,14 @@ import posterior.internal.spectrum : Spectrum;
 import posterior.internal.quantile : QuantilePosition;
 import std.math : abs, isFinite, isNaN, sqrt, log10, frexp;
 import std.algorithm : min, max, sort;
+import std.typecons : Nullable, nullable;
+import std.traits : isFloatingPoint, Unqual;
 import std.mathspecial : normalDistributionInverse;
 
 // On Windows LDC 1.43, ldexp(0.0, 997) can produce a nonzero result.
 // Preserve exact cancellation and signed zeros when changing units.
-package double binaryScale(double x, int exponent) @safe pure nothrow @nogc
+package T binaryScale(T)(T x, int exponent) @safe pure nothrow @nogc
+    if (isFloatingPoint!T)
 {
     import std.math : ldexp;
     return x == 0 || !exponent ? x : ldexp(x, exponent);
@@ -77,45 +82,150 @@ struct McmcWorkspace
 }
 
 /++
+Count divergent transitions for one chain.
+
+Params:
+    Series = Indexable one-dimensional numeric array or view with a length.
+    divergent = Retained post-warmup divergence flags in iteration order.
+        Storage is borrowed for the call.
+Returns: A Nullable!size_t counting ones, including zero for an all-zero
+    trace. An empty trace or any value other than zero or one gives null.
++/
+Nullable!size_t countDivergences(Series)(Series divergent)
+    if (__traits(compiles, double(divergent[0])) && __traits(compiles, divergent.length))
+{
+    if (!divergent.length)
+        return typeof(return).init;
+    size_t count;
+    foreach (i; 0 .. divergent.length)
+    {
+        const x = divergent[i];
+        if (x == 1)
+            ++count;
+        else if (x != 0)
+            return typeof(return).init;
+    }
+    return nullable(count);
+}
+
+///
+@safe pure nothrow @nogc unittest
+{
+    immutable int[4] flags = [0, 0, 1, 1];
+    assert(countDivergences(flags[]).get == 2);
+    assert(countDivergences(flags[0 .. 2]).get == 0);
+    assert(countDivergences(flags[0 .. 0]).isNull);
+}
+
+/++
+Count NUTS transitions reaching the configured tree depth limit for one chain.
+
+Params:
+    Series = Indexable one-dimensional numeric array or view with a length.
+    depths = Retained post-warmup tree depths in iteration order.
+        Storage is borrowed for the call.
+    maxDepth = Positive limit configured for this chain. Skip the call
+        if the limit is unknown or the sampler does not use tree depth.
+Returns: A Nullable!size_t counting depths at or above maxDepth, including
+    zero if all are below it. An empty trace, a nonpositive limit or any
+    nonfinite, negative or fractional depth gives null.
++/
+Nullable!size_t countMaxDepthHits(Series)(Series depths, long maxDepth)
+    if (__traits(compiles, double(depths[0])) && __traits(compiles, depths.length))
+{
+    import std.math : trunc;
+
+    if (!depths.length || maxDepth <= 0)
+        return typeof(return).init;
+    size_t count;
+    foreach (i; 0 .. depths.length)
+    {
+        const x = depths[i];
+        if (x < 0)
+            return typeof(return).init;
+        static if (isFloatingPoint!(typeof(x)))
+        {
+            if (!isFinite(x) || x != trunc(x))
+                return typeof(return).init;
+        }
+        // Avoid rounding a large integer limit or converting an out-of-range depth.
+        if (x >= 0x1p63 || cast(long) x >= maxDepth)
+            ++count;
+    }
+    return nullable(count);
+}
+
+///
+@safe pure nothrow @nogc unittest
+{
+    immutable double[3] depths = [0, 4, 5];
+    assert(countMaxDepthHits(depths[], 4).get == 2);
+    assert(countMaxDepthHits(depths[], 6).get == 0);
+    assert(countMaxDepthHits(depths[], 0).isNull);
+    assert(countMaxDepthHits(depths[0 .. 0], 4).isNull);
+}
+
+@safe pure nothrow @nogc unittest
+{
+    double[2] values = [1, 2];
+    assert(countDivergences(values[]).isNull);
+    foreach (bad; [-1.0, 0.5, double.nan, double.infinity, -double.infinity])
+    {
+        values[1] = bad;
+        assert(countDivergences(values[]).isNull);
+        assert(countMaxDepthHits(values[], 1).isNull);
+    }
+    immutable double[2] extreme = [0x1p53, double.max];
+    assert(countMaxDepthHits(extreme[], (1L << 53) + 1).get == 1);
+    immutable ulong[2] large = [1UL << 53, ulong.max];
+    assert(countMaxDepthHits(large[], (1L << 53) + 1).get == 1);
+}
+
+/++
 Compute the energy Bayesian fraction of missing information for one chain.
 Params:
-    Series = Indexable one-dimensional array or view with a length.
-    energy = Post-warmup energies in iteration order.
-Returns: Mean squared successive difference divided by sample variance as a
-    double, or NaN for fewer than two values, constant or nonfinite energy.
+    Series = Indexable one-dimensional array or view with a length and
+        float, double or real elements. Convert integer values before calling.
+    energy = Retained post-warmup energies in iteration order, borrowed for
+        the call. After thinning, successive values may be several transitions apart.
+Returns: Mean squared successive difference divided by sample variance,
+    or NaN for fewer than two values, constant or nonfinite energy.
+    Computation and result use the element type of the trace.
     No scratch storage is needed.
 +/
-double eBfmi(Series)(Series energy)
-    if (__traits(compiles, double(energy[0])) && __traits(compiles, energy.length))
+auto eBfmi(Series)(Series energy)
+    if (__traits(compiles, energy.length) && isFloatingPoint!(typeof(energy[0])))
 {
+    alias T = Unqual!(typeof(energy[0]));
+
     if (energy.length < 2)
-        return double.nan;
+        return T.nan;
 
     // A common binary scale cancels in the ratio and keeps squares in range.
-    double largest = 0;
+    T largest = 0;
     foreach (i; 0 .. energy.length)
     {
-        const double x = energy[i];
+        const T x = energy[i];
         if (!isFinite(x))
-            return double.nan;
+            return T.nan;
         largest = max(largest, abs(x));
     }
     if (!largest)
-        return double.nan;
+        return T.nan;
     int exponent;
     frexp(largest, exponent);
-    const origin = binaryScale(double(energy[0]), -exponent);
-    double mean = 0, ss = 0, differences = 0, previous = 0;
+    const origin = binaryScale(energy[0], -exponent);
+    T mean = 0, ss = 0, differences = 0, previous = 0;
     foreach (i; 1 .. energy.length)
     {
-        const x = binaryScale(double(energy[i]), -exponent) - origin;
+        const x = binaryScale(energy[i], -exponent) - origin;
         differences += (x - previous) ^^ 2;
         const delta = x - mean;
         mean += delta / (i + 1);
         ss += delta * (x - mean);
         previous = x;
     }
-    return ss > 0 ? differences / ss : double.nan;
+    return ss > 0 ? differences / ss : T.nan;
 }
 
 ///
@@ -128,6 +238,67 @@ double eBfmi(Series)(Series energy)
     assert(abs(eBfmi(energy[]) - 15.0 / 14) < 1e-14);
     energy = [1e-200, 2e-200, 4e-200];
     assert(abs(eBfmi(energy[]) - 15.0 / 14) < 1e-14);
+}
+
+///
+@safe pure nothrow @nogc unittest
+{
+    immutable float[3] single = [1, 2, 4];
+    static assert(is(typeof(eBfmi(single[])) == float));
+    assert(abs(eBfmi(single[]) - 15.0f / 14) < float.epsilon);
+
+    immutable real[3] extended = [1, 1 + real.epsilon, 1 + 2 * real.epsilon];
+    static assert(is(typeof(eBfmi(extended[])) == real));
+    assert(eBfmi(extended[]) == 1);
+}
+
+@safe pure nothrow @nogc unittest
+{
+    import posterior.draws : drawColumn;
+    import std.meta : AliasSeq;
+
+    immutable int[3] integers = [1, 2, 4];
+    static assert(!__traits(compiles, eBfmi(integers[])));
+    static assert(!__traits(compiles, eBfmi(drawColumn(integers[], [1, 3, 1], 0)[0])));
+
+    foreach (T; AliasSeq!(float, double, real))
+    {
+        immutable T[6] rows = [0, -T.max, 0, 0, 0, T.max];
+        auto energy = drawColumn(rows[], [1, 3, 2], 1)[0];
+        static assert(is(typeof(eBfmi(energy)) == T));
+        assert(eBfmi(energy) == 1);
+        T[3] values = [T.min_normal, 2 * T.min_normal, 4 * T.min_normal];
+        assert(abs(eBfmi(values[]) - 15.0L / 14) < 4 * T.epsilon);
+        assert(isNaN(eBfmi(values[0 .. 1])));
+        values[] = 1;
+        assert(isNaN(eBfmi(values[])));
+        values[1] = T.infinity;
+        assert(isNaN(eBfmi(values[])));
+    }
+}
+
+@safe pure nothrow @nogc unittest
+{
+    import posterior.draws : drawColumn;
+
+    // Each chain starts with one saved warmup row.
+    double[24] rows = [
+        1, 99, 1e200, 0, 2, 1, 1, 4, 2, 0, 5, 4,
+        1, 99, -1e200, 0, 2, 10, 0, 4, 11, 0, 5, 12];
+    const before = rows;
+    const flags = drawColumn(rows[], [2, 4, 3], 0, 1);
+    const depths = drawColumn(rows[], [2, 4, 3], 1, 1);
+    const energy = drawColumn(rows[], [2, 4, 3], 2, 1);
+    immutable double[3][2] separate = [[1., 2, 4], [10., 11, 12]];
+    foreach (c; 0 .. 2)
+    {
+        assert(countDivergences(flags[c]).get == 1 - c);
+        assert(countMaxDepthHits(depths[c], 4 + c).get == 2 - c);
+        assert(eBfmi(energy[c]) == eBfmi(separate[c][]));
+    }
+    assert(abs(eBfmi(energy[0]) - 15.0 / 14) < 1e-14);
+    assert(eBfmi(energy[1]) == 1);
+    assert(rows == before);
 }
 
 package enum isChains(T) = __traits(compiles, (T x) {
@@ -1213,7 +1384,7 @@ package struct DrawSum
             double total = 0;
             foreach (j; 0 .. 3)
                 if (j <= i)
-                    total += binaryScale(digits[i - j], base - 32 * j - exponent);
+                    total += binaryScale(double(digits[i - j]), base - 32 * j - exponent);
             return total;
         }
         return 0;

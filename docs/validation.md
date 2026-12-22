@@ -223,24 +223,25 @@ DStan v0.2.0 defines its own `Draws` type. The example uses `asDraws` to borrow 
 
 On Windows x64, DUB fetched DStan 0.2.0 into an empty DUB home and selected the local DPosterior checkout at `828da0d`. The example passed with DMD 2.114.0 and LDC 1.43.0.
 
-### Optional probe with the DStan draft and CmdStanD v0.4.0
+### Optional probe with DStan v0.3.0 and CmdStanD v0.4.0
 
-The [client probe](../tests/clients.d) needs the **unreleased shared-draws changes** in `../dstan`. The original probe used a DStan worktree based on `dab59ec` with additional changes. That commit alone lacks the shared type.
-
-Check that `import dstan;` exposes `posterior.result.Draws`. The [probe manifest](../tests/integration/dub.sdl) selects the local Mir adapter. Before running the probe, use `dub describe --root=tests/integration` to verify that the adapter and DStan resolve the same DPosterior core.
-
-Export [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0) (`9962dc0`) from `../cmdstand` into an unused `build/client` directory. This keeps the tag separate from the sibling checkout used by the CSV example. Use the compiler variables from the [Windows instructions](#windows). Allow DUB to fetch the Mir dependencies on the first run.
+Export [DStan v0.3.0](https://github.com/jmh530/dstan/tree/v0.3.0) (`66f4484`) and [CmdStanD v0.4.0](https://github.com/jmh530/cmdstand/tree/v0.4.0) (`9962dc0`) into unused directories under `build`. The [probe manifest](../tests/integration/dub.sdl) selects the local Mir adapter. Check that the only `dposterior` core in the output points to this checkout and that both clients resolve under `build`. If DUB still selects a sibling checkout, set aside the old `tests/integration/dub.selections.json` and rerun `dub describe`. Use the compiler variables from the [Windows instructions](#windows).
 
 ```powershell
 New-Item -ItemType Directory -Force build | Out-Null
+git -C ../dstan archive -o "$PWD/build/dstan.zip" v0.3.0
+Expand-Archive build/dstan.zip build/dstan-0.3.0
 git -C ../cmdstand archive -o "$PWD/build/client.zip" v0.4.0
 Expand-Archive build/client.zip build/client
+(dub describe --root=tests/integration --compiler="$l" | ConvertFrom-Json).packages | Format-Table name,path
 foreach ($cc in $d,$l) {
     dub run --root=tests/integration --compiler="$cc"
 }
 ```
 
-The probe writes two deterministic sample CSVs under `build`, parses them with CmdStanD and constructs DStan draws over independent row-major data. It checks addresses, saved warmup, every coordinate in combined views, named selections and the complete default summary. It compares SD ESS and MCSE against ordinary D arrays and checks R-hat and bulk ESS against CmdStanD. Neither client is required for ordinary library builds or unit tests.
+The [client probe](../tests/clients.d) writes deterministic sample CSVs under `build`, parses them with CmdStanD and constructs DStan draws over independent row-major data. It checks addresses, saved warmup, every coordinate in combined views, named selections and the complete default summary. It compares SD ESS and MCSE against ordinary D arrays and checks R-hat and bulk ESS against CmdStanD. Neither client is required for ordinary library builds or unit tests.
+
+The sampler fixture retains every second iteration and excludes one extreme warmup row per chain. The same depths `[2, 4, 5]` give two hits at limit 4 and one at limit 5. The probe compares counts and E-BFMI across DStan views, CmdStanD columns and the CmdStanD report. It also checks invalid flags and depths, constant energy, a missing energy column and an unknown limit.
 
 ### CmdStanD with separate chain buffers
 

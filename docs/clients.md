@@ -1,8 +1,25 @@
 # Using DStan and CmdStanD results
 
-[Back to DPosterior](../README.md) · [DStan 0.2.0](#dstan-v020) · [CmdStanD 0.4.0](#cmdstand-v040) · [Development examples](#development-examples)
+[Back to DPosterior](../README.md) · [DStan 0.3.0](#dstan-v030) · [DStan 0.2.0](#dstan-v020) · [CmdStanD 0.4.0](#cmdstand-v040) · [Development examples](#development-examples)
 
 DStan stores all columns for a saved row together. CmdStanD can expose each scalar as a separate trace for each chain. DPosterior can read both layouts directly. Keep the original buffers alive and exclude warmup when computing diagnostics.
+
+## DStan v0.3.0
+
+[DStan v0.3.0](https://github.com/jmh530/dstan/tree/v0.3.0) re-exports `posterior.result.Draws` through `import dstan;`. You can select variables directly from a sampling result. The excerpt assumes you have a loaded model with scalar outputs named `theta` and `sigma` and have configured `options` for sampling.
+
+```d
+import posterior : summarizeDraws;
+
+auto fit = model.sample(options);
+auto theta = fit["theta"];               // sampling only
+auto warm = fit.warmup["theta"];         // empty if warmup was discarded
+auto trace = fit.all["theta"];           // warmup then sampling, per chain
+auto selected = fit.select("theta", "sigma");
+auto results = summarizeDraws(selected);  // results[i] corresponds to selected.names[i]
+```
+
+See [working with draws](draws.md) for structured names, selection costs and allocation-free lookup.
 
 ## DStan v0.2.0
 
@@ -62,26 +79,38 @@ This example assumes at least one chain. For a single estimate, `mcseSd(traces)`
 
 The optional Mir adapter provides a matrix across chains via `fit.variable!0("theta").cmdSlice`. Import `cmdstan : variable` and `cmdstan.mir : cmdSlice = asSlice` first.
 
-## Development examples
+## Sampler diagnostics
 
-The following examples require client APIs beyond the versions above. Check the client version before using them.
-
-### DStan with shared Draws
-
-DPosterior provides `posterior.result.Draws` directly. The [unreleased DStan integration](validation.md#shared-result-integration) re-exports this type through `import dstan;`. With that draft, you can select variables directly from a sampling result. The excerpt assumes you have a loaded model with scalar outputs named `theta` and `sigma` and have configured `options` for sampling.
+These examples need the development version of DPosterior for the event counters. With DStan v0.3.0 and a NUTS result containing all three columns, replace the counting loop with calls on the sampling views. Use the configured depth and keep chain IDs for display.
 
 ```d
-import posterior : summarizeDraws;
+import posterior : countDivergences, countMaxDepthHits, eBfmi;
 
-auto fit = model.sample(options);
-auto theta = fit["theta"];               // sampling only
-auto warm = fit.warmup["theta"];         // empty if warmup was discarded
-auto trace = fit.all["theta"];           // warmup then sampling, per chain
-auto selected = fit.select("theta", "sigma");
-auto results = summarizeDraws(selected);  // results[i] corresponds to selected.names[i]
+auto divergences = countDivergences(fit["divergent__"][c]);
+auto hits = countMaxDepthHits(fit["treedepth__"][c], options.maxTreeDepth);
+auto energyRatio = eBfmi(fit["energy__"][c]);
 ```
 
-See [working with draws](draws.md) for structured names, selection costs and allocation-free lookup.
+DStan's Mir example assumes valid inputs and requires both event columns. A missing name throws on lookup. For partial results, select only available columns. Unlike a simple equality or threshold test, an invalid observation makes that entire [count unavailable](analysis.md#sampler-diagnostics).
+
+CmdStanD v0.4.0 already provides `fit.samplerDiagnostics`. For an individual metric, use `fit.column(name).byChain[c]` or borrow from a single chain. This example handles an absent depth column or limit.
+
+```d
+import posterior : countMaxDepthHits;
+import std.algorithm : canFind;
+import std.typecons : Nullable;
+
+auto chain = fit.chain(c);
+auto meta = chain.metadata;
+Nullable!size_t hits;
+if (meta.algorithm == "hmc" && meta.engine == "nuts" &&
+    !meta.maxDepth.isNull && chain.columnNames.canFind("treedepth__"))
+    hits = countMaxDepthHits(chain.column("treedepth__"), meta.maxDepth.get);
+```
+
+Keep the algorithm checks in the client. Static HMC has no NUTS depth statistic. CmdStanD skips HMC diagnostics for fixed-parameter and unknown algorithms. Map `eBfmi` NaN to a null `Nullable!double`. Compute totals and minimum E-BFMI only when every chain supplies the corresponding metric.
+
+## Development examples
 
 ### Read CmdStan CSV files
 
