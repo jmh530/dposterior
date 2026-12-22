@@ -147,9 +147,11 @@ Nullable!size_t countMaxDepthHits(Series)(Series depths, long maxDepth)
         {
             if (!isFinite(x) || x != trunc(x))
                 return typeof(return).init;
+            // Guard the cast without rounding the integer limit.
+            if (x >= 0x1p63 || cast(long) x >= maxDepth)
+                ++count;
         }
-        // Avoid rounding a large integer limit or converting an out-of-range depth.
-        if (x >= 0x1p63 || cast(long) x >= maxDepth)
+        else if (cast(ulong) x >= cast(ulong) maxDepth)
             ++count;
     }
     return nullable(count);
@@ -177,6 +179,10 @@ Nullable!size_t countMaxDepthHits(Series)(Series depths, long maxDepth)
     }
     immutable double[2] extreme = [0x1p53, double.max];
     assert(countMaxDepthHits(extreme[], (1L << 53) + 1).get == 1);
+    immutable long[2] signedDepths = [long.max - 1, long.max];
+    immutable ulong[3] unsignedDepths = [long.max - 1, long.max, ulong.max];
+    assert(countMaxDepthHits(signedDepths[], long.max).get == 1);
+    assert(countMaxDepthHits(unsignedDepths[], long.max).get == 2);
     immutable ulong[2] large = [1UL << 53, ulong.max];
     assert(countMaxDepthHits(large[], (1L << 53) + 1).get == 1);
 }
