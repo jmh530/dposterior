@@ -14,6 +14,16 @@ dub test :mir
 
 Run the [paired example](examples/analysis/app.d) with `dub run --root=examples/analysis`. For changes to autocorrelation calculations, also run `dub run --root=examples/dfft --build=release`. See the [CI workflow](.github/workflows/test.yml) for the compiler matrix and the [validation guide](docs/validation.md) for reference values and platform-specific commands.
 
+### Test draw views in isolation
+
+Statistical modules can import `posterior.draws`, `posterior.collection` and `posterior.result`. Keep these three modules independent of statistical code so you can test selection, indexing and borrowed storage on their own. Put tests that combine views with estimators in [the package tests](source/posterior/package.d).
+
+CI compiles only these three files and omits `-Isource` so an accidental import of a statistical module fails the build. Run the same check with `dmd` or substitute `ldc2`.
+
+```sh
+dmd -preview=dip1000 -unittest -main source/posterior/collection.d source/posterior/result.d -run source/posterior/draws.d
+```
+
 ## Check the documentation
 
 The Ubuntu DMD job checks local links in tracked Markdown files, generates a fresh Ddoc page for each public module and runs standalone D examples. It skips external links.

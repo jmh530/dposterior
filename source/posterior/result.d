@@ -594,13 +594,12 @@ struct Variable(T)
 ///
 @safe pure unittest
 {
-    import posterior.summary : summarizeDraws;
     import std.exception : assertThrown;
     auto fit = Draws([99., 0, 0, 1, 2, 3, 4, 5, 6], ["a", "b.1", "b.2"], [1, 3, 3], 1);
     assert(fit["b"].shape == [2]);
     assert(fit["b"].component(1)[0][0] == 3);
     assert(fit.warmup["a"][0][0] == 99);
-    assert(summarizeDraws(fit)[0].mean == 2.5);
+    assert(fit["a"][0][0] == 1 && fit["a"][0][1] == 4);
     auto s = fit.select("b", "a").all;
     assert(s.names == ["b.1", "b.2", "a"]);
     assert(s.select("b").sampling["b"].component(0)[0][1] == 5);
@@ -612,7 +611,6 @@ struct Variable(T)
 @safe pure unittest
 {
     import std.exception : assertThrown;
-    import posterior.diagnostics : rhat;
     foreach (names; [["x.1", "x.3"], ["x.2", "x.1"], ["x.0", "x.1"],
                     ["x.01", "x.2"], ["x.1", "x.2.1"], ["x.1", "x."],
                     ["x.1", "x.999999999999999999999999999"]])
@@ -623,9 +621,6 @@ struct Variable(T)
     }
     auto split = Draws([1., 2, 3], ["x.1", "a", "x.2"], [1, 1, 3]);
     assertThrown(split["x"]);
-    auto input = [99., 1, 2, 3, 4, 99, 2, 3, 1, 4];
-    const fit = Draws(input, ["theta"], [2, 5, 1], 1);
-    assert(rhat(fit["theta"]) == rhat([[1., 2, 3, 4], [2., 3, 1, 4]]));
     Draws empty;
     assert(empty.sampling.names.length == 0);
     assertThrown(empty["x"]);
@@ -633,43 +628,11 @@ struct Variable(T)
 
 @safe pure unittest
 {
-    import std.exception : assertThrown;
-    import posterior.summary : summarizeDraws;
-    import posterior.diagnostics : rhat;
     auto fit = Draws([1., 2, 3, 4], ["x.1", "x.2"], [1, 2, 2]);
     const selected = fit.select("x");
     const x = selected["x"];
     assert(x.length == 1);
-    assertThrown(summarizeDraws(x));
-    assertThrown(rhat(x));
     assert(x.component(1)[0][1] == 4);
-    assert(summarizeDraws(selected)[1].mean == 3);
     assert(selected.all.select("x.1")[0][0][1] == 3);
     assert(selected.warmup[1][0].length == 0);
-}
-
-version (PosteriorDIP1008)
-@safe pure unittest
-{
-    import posterior.diagnostics : McmcWorkspace, rhat;
-    import posterior.summary : summarizeDraws;
-    import std.exception : assertThrown;
-
-    static double analyze(const Draws fit, McmcWorkspace work, string name) @safe pure @nogc
-    {
-        const theta = fit[name];
-        const b = fit["b"].component(0);
-        assert(theta[0][0] == b[0][0]);
-        auto summary = summarizeDraws(theta, work);
-        assert(summary.rhat == rhat(fit[name], work));
-        return summary.mean;
-    }
-
-    auto fit = Draws([99., 99, 1, 1, 2, 2, 3, 3, 4, 4,
-                      99., 99, 2, 2, 3, 3, 1, 1, 4, 4],
-                     ["theta", "b.1"], [2, 5, 2], 1);
-    auto work = McmcWorkspace(8);
-    assert(analyze(fit, work, "theta") == 2.5);
-    assertThrown(analyze(fit, work, "missing"));
-    assertThrown(analyze(fit, work, "b"));
 }

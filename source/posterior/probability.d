@@ -1,8 +1,7 @@
 /// Estimate event probabilities from equally weighted draws. A nonfinite draw makes the estimate undefined.
 module posterior.probability;
 
-import posterior.draws : paired, pooled;
-import posterior.diagnostics : isChains;
+import posterior.draws : isChains, paired, pooled;
 import std.math : isFinite;
 
 /++

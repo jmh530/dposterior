@@ -477,15 +477,14 @@ auto fromPhases(M)(return scope M[] sampling, return scope M[] warmup,
 
 @safe pure unittest
 {
-    import posterior.summary : summarizeDraws;
     const rows = asDraws([99., 1, 2], [1, 3, 1], ["x"], 1);
     assert(rows.select("x").all["x"][0][0] == 99);
-    assert(summarizeDraws(rows)[0].mean == 1.5);
+    assert(rows["x"][0][0] == 1 && rows["x"][0][1] == 2);
     const separate = fromPhases([[[1., 2]]], [[[99.]]], ["x"]);
     assert(separate.warmup[0][0][0] == 99);
     assert(separate.all["x"][0][2] == 2);
     const joined = separate.all["x"];
     const row = joined[0];
     assert(row[0] == 99 && row[1] == 1);
-    assert(summarizeDraws(joined).mean == 34);
+    assert(row[2] == 2);
 }

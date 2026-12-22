@@ -6,7 +6,11 @@ stable, and use only indices within each view's length.
 +/
 module posterior.draws;
 
-import posterior.diagnostics : isChains;
+package enum isChains(T) = __traits(compiles, (T x) {
+    size_t m = x.length;
+    size_t n = x[0].length;
+    double y = x[0][0];
+});
 
 package struct Series(T)
 {
@@ -191,15 +195,11 @@ auto paired(alias fun, A, B)(return scope A a, return scope B b)
 
 @safe pure unittest
 {
-    import posterior.interval : posteriorQuantile;
-    import posterior.summary : summarizeDraws;
-
     auto a = [[1., 4], [3., 5]];
     auto b = [[0., 1], [5., 4]];
     const delta = paired!((x, y) => x - y)(a, b);
     const row = delta[0];
     const flat = pooled(delta);
     assert(row[1] == 3 && flat[2] == -2);
-    assert(summarizeDraws(delta).mean == .75);
-    assert(posteriorQuantile(flat, .5) == 1);
+    assert(flat.length == 4 && flat[0] == 1 && flat[3] == 1);
 }
