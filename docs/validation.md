@@ -188,6 +188,8 @@ The independent Python reference calculation uses 760 decimal digits, Gauss–Le
 
 Independent checks include E-BFMI 5/(14/3) for energies 1, 2, 4, explicit lag products, order statistics, interval ties, paired counts, chain permutations, affine rescaling and monotone rank transformations. The [performance study](../benchmarks/README.md) compares direct, accelerated and client ESS.
 
+The single-precision E-BFMI regression starts at zero and alternates between `1 + 2⁻¹²` and `1` for the remaining 999,999 draws. Each squared change after the first is half the spacing between consecutive floats near one. Ordinary summation can lose these changes. The test scales the values to 0, 4097 and 4096 and computes the reference (approximately 1.044278) from integer counts of successive changes and pairwise squared distances.
+
 ## Standard deviation precision
 
 Run `python tests/sd.py --compiler /path/to/dmd` or substitute the path to `ldc2`. The script uses Python 3.10 or newer and its standard library. It compiles a temporary D probe and sends binary64 bit patterns so subnormal inputs survive the round trip.

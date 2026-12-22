@@ -221,14 +221,26 @@ auto eBfmi(Series)(Series energy)
     int exponent;
     frexp(largest, exponent);
     const origin = binaryScale(energy[0], -exponent);
+
+    // Kahan summation carries rounding errors forward, including mean shifts
+    // too small to change the current floating-point value.
+    static void add(ref T sum, ref T residual, T value)
+    {
+        const adjusted = value + residual;
+        const next = sum + adjusted;
+        residual = adjusted - (next - sum);
+        sum = next;
+    }
+
     T mean = 0, ss = 0, differences = 0, previous = 0;
+    T meanResidual = 0, ssResidual = 0, diffResidual = 0;
     foreach (i; 1 .. energy.length)
     {
         const x = binaryScale(energy[i], -exponent) - origin;
-        differences += (x - previous) ^^ 2;
-        const delta = x - mean;
-        mean += delta / (i + 1);
-        ss += delta * (x - mean);
+        add(differences, diffResidual, (x - previous) ^^ 2);
+        const delta = (x - mean) - meanResidual;
+        add(mean, meanResidual, delta / (i + 1));
+        add(ss, ssResidual, delta * ((x - mean) - meanResidual));
         previous = x;
     }
     return ss > 0 ? differences / ss : T.nan;
@@ -281,6 +293,30 @@ auto eBfmi(Series)(Series energy)
         values[1] = T.infinity;
         assert(isNaN(eBfmi(values[])));
     }
+}
+
+@safe pure nothrow @nogc unittest
+{
+    // After the initial jump, each squared difference is half an ulp at 1.
+    static struct Trace
+    {
+        enum size_t length = 1_000_000;
+        float opIndex(size_t i) const @safe pure nothrow @nogc
+        {
+            if (!i)
+                return 0.0f;
+            return i % 2 ? 1.0f + 0x1p-12f : 1.0f;
+        }
+    }
+
+    // Scale by 4096 to compute the reference from integer pairwise distances.
+    // n * sum((x - mean)^2) = sum over i < j of (x[i] - x[j])^2.
+    enum long n = Trace.length;
+    enum high = n / 2, low = high - 1;
+    enum changes = 4097L ^^ 2 + n - 2;
+    enum pairs = high * 4097L ^^ 2 + low * 4096L ^^ 2 + high * low;
+    enum expected = double(n * changes) / pairs;
+    assert(abs(eBfmi(Trace()) - expected) < 4 * float.epsilon);
 }
 
 @safe pure nothrow @nogc unittest
