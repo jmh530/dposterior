@@ -35,11 +35,31 @@ The default summary already includes the median and scaled median absolute devia
 
 In the [paired example](../examples/analysis/app.d), `essLocal(effect, .25, .5, work)` measures how efficiently the chains visit the second quartile. Use `relativeEss(effect, s.bulk)` to express bulk ESS per retained draw. See [local ESS](analysis.md#local-ess) and [relative ESS](analysis.md#relative-ess) for boundaries and denominators.
 
+## Check one sampler chain
+
+The two event counters require this development checkout. Pass a single retained trace to each function. Arrays and strided columns are borrowed only during the call. No workspace is needed.
+
+```d run=core
+import posterior;
+import std.math : abs;
+
+void main()
+{
+    auto draws = asDraws([1., 99, 1e200, 0, 2, 1, 1, 4, 2, 0, 5, 4],
+        [1, 4, 3], ["divergent__", "treedepth__", "energy__"], 1);
+    assert(countDivergences(draws["divergent__"][0]).get == 1);
+    assert(countMaxDepthHits(draws["treedepth__"][0], 4).get == 2);
+    assert(abs(eBfmi(draws["energy__"][0]) - 15.0 / 14) < 1e-14);
+}
+```
+
+The first saved row is warmup. Of the three retained rows, one diverged and two reached or exceeded the configured limit. Energy changes have squared sum 5 and the centered energies have squared sum 14/3. See [sampler diagnostics](analysis.md#sampler-diagnostics) for invalid inputs and [client examples](clients.md#sampler-diagnostics) for applying per-chain settings.
+
 ## Core modules
 
 | Import | Operations |
 | --- | --- |
-| `posterior.diagnostics` | `splitRhat`, `rhat`, `essBulk`, `essTail`, `essMean`, `essSd`, `essQuantile`, `essLocal`, `relativeEss`, `mcseMean`, `mcseSd`, `mcseQuantile`, per-chain `eBfmi` |
+| `posterior.diagnostics` | `splitRhat`, `rhat`, `essBulk`, `essTail`, `essMean`, `essSd`, `essQuantile`, `essLocal`, `relativeEss`, `mcseMean`, `mcseSd`, `mcseQuantile`, `countDivergences`, `countMaxDepthHits`, `eBfmi` |
 | `posterior.summary` | `summarizeDraws`, `summarizeParameters`, `Statistic` flags and `Summary` |
 | `posterior.interval` | `posteriorQuantile`, `equalTailed`, `shortestInterval` |
 | `posterior.probability` | `probability!predicate`, `probabilityGreater` |
@@ -47,7 +67,7 @@ In the [paired example](../examples/analysis/app.d), `essLocal(effect, .25, .5, 
 | `posterior.result` | `Draws`, `DrawLayout`, `Variable`, shared storage and component lookup |
 | `posterior.draws` | `drawColumn`, `pooled`, `paired!fun` |
 
-Invalid scalar estimates return NaN. See [definitions and numerical limits](analysis.md) before interpreting results for short, discrete or antithetic series. DPosterior supplies no model-specific warning thresholds.
+Invalid floating-point estimates return NaN. Unavailable event counts return null. See [definitions and numerical limits](analysis.md) before interpreting results for short, discrete or antithetic series. DPosterior supplies no model-specific warning thresholds.
 
 ## Installation
 
