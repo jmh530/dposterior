@@ -15,7 +15,7 @@ import posterior.result : Draws;
 import std.traits : Unqual;
 
 private enum isCollection(C) = isInstanceOf!(DrawCollection, C) || is(Unqual!C == Draws);
-import posterior.draws : drawCount;
+import posterior.draws : drawCount, isChains;
 import std.math : abs, frexp, isFinite, isNaN, sqrt;
 import std.algorithm : min, max, sort;
 

@@ -118,3 +118,57 @@ public import posterior.summary;
     check(asDraws(data, [1, 7, 1], ["theta"], 1), work);
     check(fromPhases([[data[1 .. $]]], [[data[0 .. 1]]], ["theta"]), work);
 }
+
+@safe pure unittest
+{
+    auto a = [[1., 4], [3., 5]];
+    auto b = [[0., 1], [5., 4]];
+    const delta = paired!((x, y) => x - y)(a, b);
+    assert(summarizeDraws(delta).mean == .75);
+    assert(posteriorQuantile(pooled(delta), .5) == 1);
+
+    const rows = asDraws([99., 1, 2], [1, 3, 1], ["x"], 1);
+    assert(summarizeDraws(rows)[0].mean == 1.5);
+    const separate = fromPhases([[[1., 2]]], [[[99.]]], ["x"]);
+    assert(summarizeDraws(separate.all["x"]).mean == 34);
+}
+
+@safe pure unittest
+{
+    import std.exception : assertThrown;
+    auto input = [99., 1, 2, 3, 4, 99, 2, 3, 1, 4];
+    const fit = Draws(input, ["theta"], [2, 5, 1], 1);
+    assert(summarizeDraws(fit)[0].mean == 2.5);
+    assert(rhat(fit["theta"]) == rhat([[1., 2, 3, 4], [2., 3, 1, 4]]));
+
+    auto components = Draws([1., 2, 3, 4], ["x.1", "x.2"], [1, 2, 2]);
+    const selected = components.select("x");
+    const x = selected["x"];
+    assertThrown(summarizeDraws(x));
+    assertThrown(rhat(x));
+    assert(summarizeDraws(selected)[1].mean == 3);
+}
+
+version (PosteriorDIP1008)
+@safe pure unittest
+{
+    import std.exception : assertThrown;
+
+    static double analyze(const Draws fit, McmcWorkspace work, string name) @safe pure @nogc
+    {
+        const theta = fit[name];
+        const b = fit["b"].component(0);
+        assert(theta[0][0] == b[0][0]);
+        auto summary = summarizeDraws(theta, work);
+        assert(summary.rhat == rhat(fit[name], work));
+        return summary.mean;
+    }
+
+    auto fit = Draws([99., 99, 1, 1, 2, 2, 3, 3, 4, 4,
+                      99., 99, 2, 2, 3, 3, 1, 1, 4, 4],
+                     ["theta", "b.1"], [2, 5, 2], 1);
+    auto work = McmcWorkspace(8);
+    assert(analyze(fit, work, "theta") == 2.5);
+    assertThrown(analyze(fit, work, "missing"));
+    assertThrown(analyze(fit, work, "b"));
+}

@@ -25,6 +25,7 @@ Copyright: 2026 dposterior Authors, to the extent they hold copyright in their o
 +/
 module posterior.diagnostics;
 
+import posterior.draws : isChains;
 import posterior.internal.spectrum : Spectrum;
 import posterior.internal.quantile : QuantilePosition;
 import std.math : abs, isFinite, isNaN, sqrt, log10, frexp;
@@ -342,12 +343,6 @@ auto eBfmi(Series)(Series energy)
     assert(eBfmi(energy[1]) == 1);
     assert(rows == before);
 }
-
-package enum isChains(T) = __traits(compiles, (T x) {
-    size_t m = x.length;
-    size_t n = x[0].length;
-    double y = x[0][0];
-});
 
 private enum Estimate { split, modern, bulk, tail, mean, mcse, quantile, quantileError, local, sd, sdError }
 

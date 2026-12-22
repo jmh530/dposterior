@@ -15,6 +15,10 @@ jobs:
       - uses: dlang-community/setup-dlang@v2
         with:
           compiler: ${{ matrix.dc }}
+      - name: Test draw views without the statistical modules
+        shell: pwsh
+        run: |
+          & $env:DC -preview=dip1000 -unittest -main source/posterior/collection.d source/posterior/result.d -run source/posterior/draws.d
       - name: Test the standalone core without registry access
         run: dub test --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Run the standalone release consumer without registry access
