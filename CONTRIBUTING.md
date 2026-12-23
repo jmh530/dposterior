@@ -4,10 +4,11 @@
 
 ## Run the tests
 
-Run these commands from the repository root with DUB and a D compiler on your path. The first two suites work offline. The Mir suite needs its dependencies in the DUB cache or access to the registry.
+Run these commands from the repository root with DUB and a D compiler on your path. The first three suites work offline. The Mir suite needs its dependencies in the DUB cache or access to the registry.
 
 ```sh
 dub test --skip-registry=all
+dub test :views --skip-registry=all
 dub test :functional --skip-registry=all
 dub test :mir
 ```
@@ -18,10 +19,10 @@ Run the [paired example](examples/analysis/app.d) with `dub run --root=examples/
 
 Statistical modules can import `posterior.draws`, `posterior.collection` and `posterior.result`. Keep these three modules independent of statistical code so you can test selection, indexing and borrowed storage on their own. Put tests that combine views with estimators in [the package tests](source/posterior/package.d).
 
-CI compiles only these three files and omits `-Isource` so an accidental import of a statistical module fails the build. Run the same check with `dmd` or substitute `ldc2`.
+CI tests `dposterior:views` with DIP1000 and runs the [views example](examples/views/app.d) with only that dependency. The example checks that the compiler cannot import `posterior.summary`. When compiling the full library directly, pass both `-Isource` and `-Iviews/source`.
 
 ```sh
-dmd -preview=dip1000 -unittest -main source/posterior/collection.d source/posterior/result.d -run source/posterior/draws.d
+dub run --root=examples/views --build=release --skip-registry=all
 ```
 
 ## Check the documentation
@@ -44,6 +45,7 @@ If you already have that release, skip the clone and pass `--dstan PATH` with th
 
 ```sh
 dub build --build=docs
+dub build :views --build=docs
 dub build :mir --build=docs
 dub build :functional --build=docs
 ```

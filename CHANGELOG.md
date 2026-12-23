@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+The new `dposterior:views` subpackage provides draw storage, selection and transformations without building the statistical modules. The main package still exports the same API. When compiling the core directly, add `-Iviews/source` alongside `-Isource`.
+
 Fixed rounding of subnormal means and sample standard deviations on LDC. Two distinct draws near zero could produce a sample standard deviation of zero.
 
 ## 0.1.1 (2026-12-20)

@@ -80,10 +80,11 @@ def check_markdown():
 
 
 def example_imports(mir, dstan):
+    core = ["-Isource", "-Iviews/source"]
     return {
-        "run=core": ["-Isource"],
-        "run=functional": ["-Isource", "-Ifunctional/source"],
-        "run=dstan": ["-Isource", f"-I{dstan / 'source'}"],
+        "run=core": core,
+        "run=functional": [*core, "-Ifunctional/source"],
+        "run=dstan": [*core, f"-I{dstan / 'source'}"],
         "run=mir": mir,
     }
 
@@ -103,7 +104,7 @@ def main():
     Path("build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir="build") as tmp:
         output = Path(tmp)
-        modules = sorted(path for base in ("source", "mir/source", "functional/source")
+        modules = sorted(path for base in ("source", "views/source", "mir/source", "functional/source")
                          for path in Path(base, "posterior").glob("*.d"))
         subprocess.run([args.compiler, "-o-", "-D", f"-Dd{output}", *imports,
                         "-Ifunctional/source", *modules],

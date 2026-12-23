@@ -8,7 +8,9 @@ For routine builds and tests, start with [Contributing](../CONTRIBUTING.md). The
 
 On Windows x64 and Ubuntu x86-64 under WSL, DMD 2.114.0 and LDC 1.43.0 each built and ran five standalone applications against [DPosterior 0.1.1](https://code.dlang.org/packages/dposterior). Each compiler and platform started with an empty DUB home. The applications had fresh selections and no local package registrations.
 
-To check public package resolution, use the [installation recipes](usage.md#installation) in separate DUB applications. Set the version of each DPosterior dependency to `0.1.1` and run `dub run`. DUB may select newer versions of optional packages and their dependencies. To reproduce the dependency selections from the release, match the versions in each application's `dub.selections.json` to the table below and rerun the application.
+To check public package resolution, use the [installation recipes](usage.md#installation) in separate DUB applications. Skip the [views-only recipe](usage.md#draw-views-only) because version 0.1.1 did not include the `dposterior:views` subpackage. Set the version of each DPosterior dependency to `0.1.1` and run `dub run`.
+
+DUB may select newer versions of optional packages and their dependencies. To reproduce the dependency selections from the release, match the versions in each application's `dub.selections.json` to the table below and rerun the application.
 
 | Consumer | Packages selected in addition to DPosterior |
 | --- | --- |
@@ -39,12 +41,15 @@ try {
     $env:DUB_HOME = $isolated
     foreach ($cc in $d,$l) {
         dub test --compiler="$cc" --skip-registry=all
+        dub test :views --compiler="$cc" --skip-registry=all
+        dub run --root=examples/views --build=release --compiler="$cc" --skip-registry=all
         dub test :functional --compiler="$cc" --skip-registry=all
         dub run --root=examples/core --build=release --compiler="$cc" --skip-registry=all
     }
     (dub describe --root=examples/core --compiler="$d" --skip-registry=all | ConvertFrom-Json).packages.name
     dub build --build=release --compiler="$l" --skip-registry=all
     dub build --build=docs --compiler="$d" --skip-registry=all
+    dub build :views --build=docs --compiler="$d" --skip-registry=all
 } finally {
     $env:DUB_HOME = $prior
 }
@@ -72,7 +77,7 @@ try {
 } finally {
     $env:DFLAGS = $flags
 }
-& $d -i -Isource -of=build/stress.exe -run tests/stress.d
+& $d -i -Isource -Iviews/source -of=build/stress.exe -run tests/stress.d
 python tests/normal.py
 ```
 
@@ -91,12 +96,12 @@ d=/home/jhall/dlang/dmd-2.114.0/linux/bin64/dmd
 l=/home/jhall/dlang/ldc2-1.43.0-linux-x86_64/bin/ldc2
 for cc in "$d" "$l"; do
     "$cc" --version | head -2
-    "$cc" -unittest -main -Isource -of=build/linux/core source/posterior/*.d source/posterior/internal/*.d
+    "$cc" -unittest -main -Isource -Iviews/source -of=build/linux/core source/posterior/*.d source/posterior/internal/*.d views/source/posterior/*.d
     build/linux/core
-    "$cc" -unittest -main -Isource -Imir/source \
+    "$cc" -unittest -main -Isource -Iviews/source -Imir/source \
         -Ibuild/cache/packages/mir-core/1.7.4/mir-core/source \
         -Ibuild/cache/packages/mir-algorithm/3.22.5/mir-algorithm/source \
-        -of=build/linux/optional source/posterior/*.d source/posterior/internal/*.d mir/source/posterior/mir.d
+        -of=build/linux/optional source/posterior/*.d source/posterior/internal/*.d views/source/posterior/*.d mir/source/posterior/mir.d
     build/linux/optional
 done
 Rscript tests/reference.R
@@ -106,7 +111,7 @@ Rscript tests/reference.R
 
 The core tests check that a persistent chain with 512 draws per half writes the expected autocovariance at lag 64 into the FFT workspace. A 511-draw half or an undersized FFT buffer must leave the fresh lag slot untouched. Requests below 1,024 iterations allocate no FFT buffers. A 2,049-iteration request must fit halves of length 1,024 but not 1,025.
 
-CI runs the standalone core tests and release consumer with registry access disabled before fetching [dfft](https://code.dlang.org/packages/dfft). The [dfft consumer](../examples/dfft/dub.sdl) requires `~>0.3.0` and selects the `dfft` configuration explicitly. The direct compiler tests use [v0.3.0](https://github.com/jmh530/dfft/tree/f1121a3a1150aef4a36ef2f69e408f8b08a1797d) to exercise the full core suite with the backend enabled.
+CI runs the views and core tests and their release consumers with registry access disabled before fetching [dfft](https://code.dlang.org/packages/dfft). The [dfft consumer](../examples/dfft/dub.sdl) requires `~>0.3.0` and selects the `dfft` configuration explicitly. The direct compiler tests use [v0.3.0](https://github.com/jmh530/dfft/tree/f1121a3a1150aef4a36ef2f69e408f8b08a1797d) to exercise the full core suite with the backend enabled.
 
 The default core suite checks every lag for one, two and three traces. It compares bulk, tail, quantile, mean and SD ESS and quantile, mean and SD MCSE with direct sums. Reusing workspaces across one and three chains at 1,024 and 1,027 iterations exercises padding, the omitted middle draw and the fallback for undersized FFT storage.
 
@@ -118,7 +123,7 @@ foreach ($cc in $d,$l) {
     $graph = dub describe --root=examples/dfft --skip-registry=all --compiler="$cc" | ConvertFrom-Json
     $fft = ($graph.packages | Where-Object name -eq dfft).path
     $flag = if ($cc -eq $l) { '--d-version=DPosteriorDfft' } else { '-version=DPosteriorDfft' }
-    & $cc -unittest -main -i -Isource "-I$fft/source" $flag -preview=dip1000 -run source/posterior/package.d
+    & $cc -unittest -main -i -Isource -Iviews/source "-I$fft/source" $flag -preview=dip1000 -run source/posterior/package.d
 }
 ```
 
@@ -297,7 +302,7 @@ With 4,096 columns, the medians over nine rounds of 262,144 lookups were 38 ns f
 
 ## Licensing
 
-The [BSD 3-Clause License](../LICENSE) credits the dposterior Authors and DStan contributors. The shared Draws implementation in [posterior.result](../source/posterior/result.d) derives from DStan and retains its [original notice](../THIRD_PARTY_NOTICES.md). The 0.1.0 audit covered the [Apache-2.0 release](https://github.com/jmh530/dposterior/blob/v0.1.0/LICENSE).
+The [BSD 3-Clause License](../LICENSE) credits the dposterior Authors and DStan contributors. The shared Draws implementation in [posterior.result](../views/source/posterior/result.d) derives from DStan and retains its [original notice](../THIRD_PARTY_NOTICES.md). The 0.1.0 audit covered the [Apache-2.0 release](https://github.com/jmh530/dposterior/blob/v0.1.0/LICENSE).
 
 The standalone core uses Phobos under its distributed licenses. Optional [dfft 0.3.0](https://github.com/jmh530/dfft/blob/v0.3.0/LICENSE) is BSD-3-Clause and credits both dfft and CmdStanD contributors.
 

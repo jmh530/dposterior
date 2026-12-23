@@ -18,6 +18,8 @@ cd dposterior
 dub run --root=examples/core
 ```
 
+If you only need to store, select or transform draws, the [views subpackage](docs/usage.md#draw-views-only) is available from a checkout.
+
 ## Summarize posterior draws
 
 Put one chain in each row and one post-warmup iteration in each column. All chains must have the same length.

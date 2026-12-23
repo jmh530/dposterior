@@ -79,6 +79,18 @@ Choose a recipe for your application's `dub.sdl`. The constraint `~>0.1.1` exclu
 dependency "dposterior" version="~>0.1.1"
 ```
 
+### Draw views only
+
+Use `dposterior:views` when your library needs to return a `Draws` result or select columns without building the estimators. The main package already includes these views. Applications using `import posterior;` need no changes.
+
+The subpackage is available from a checkout. For a sibling checkout, point DUB at the repository root.
+
+```sdl
+dependency "dposterior:views" path="../dposterior"
+```
+
+Import `posterior.result` for `Draws` and `DrawLayout`, `posterior.collection` for named selections and phases, or `posterior.draws` for borrowed columns and transformations. The [views example](../examples/views/app.d) pools two chains while skipping saved warmup. Run it from the repository root with `dub run --root=examples/views --skip-registry=all`.
+
 ### Core with Mir
 
 Use the [Mir adapter](mir.md) to work with named ndslices.
