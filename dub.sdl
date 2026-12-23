@@ -5,8 +5,10 @@ description "Summarize posterior draws, estimate intervals and probabilities, an
 license "BSD-3-Clause"
 targetType "library"
 targetPath "build"
+subPackage "views"
 subPackage "mir"
 subPackage "functional"
+dependency "dposterior:views" version="*"
 
 configuration "library" {
 }

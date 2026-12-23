@@ -18,7 +18,7 @@ def compile_worker(ldc, dfft):
     name = "dfft" if dfft else "native"
     exe = build / (name + (".exe" if sys.platform == "win32" else ""))
     flags = ["-O3", "-mcpu=native", "-release", "-enable-inlining", "-boundscheck=on", "-i",
-             "-preview=dip1000", f"-I{root / 'source'}"]
+             "-preview=dip1000", f"-I{root / 'source'}", f"-I{root / 'views/source'}"]
     if dfft:
         flags.extend(["--d-version=DPosteriorDfft", f"-I{dfft / 'source'}"])
     subprocess.run([ldc, *flags, f"-of={exe}", root / "benchmarks/fft.d"],

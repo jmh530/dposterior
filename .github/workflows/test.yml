@@ -16,9 +16,11 @@ jobs:
         with:
           compiler: ${{ matrix.dc }}
       - name: Test draw views without the statistical modules
-        shell: pwsh
-        run: |
-          & $env:DC -preview=dip1000 -unittest -main source/posterior/collection.d source/posterior/result.d -run source/posterior/draws.d
+        env:
+          DFLAGS: -unittest -preview=dip1000
+        run: dub test :views --skip-registry=all "--compiler=${{ env.DC }}"
+      - name: Run the views-only release consumer without registry access
+        run: dub run --root=examples/views --build=release --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Test the standalone core without registry access
         run: dub test --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Run the standalone release consumer without registry access
@@ -85,4 +87,4 @@ jobs:
         shell: pwsh
         run: |
           $flag = if ('${{ matrix.dc }}' -like 'ldc-*') { '--d-version=DPosteriorDfft' } else { '-version=DPosteriorDfft' }
-          & $env:DC -i -Isource "-Ibuild/dfft-0.3.0/source" -unittest -main -preview=dip1000 $flag -run source/posterior/package.d
+          & $env:DC -i -Isource -Iviews/source "-Ibuild/dfft-0.3.0/source" -unittest -main -preview=dip1000 $flag -run source/posterior/package.d

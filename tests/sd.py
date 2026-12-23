@@ -164,7 +164,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         probe = Path(tmp) / ("sd_probe.exe" if os.name == "nt" else "sd_probe")
         subprocess.run([Path(compiler).resolve(), "-i", f"-I{root / 'source'}",
-                        f"-of={probe}", root / "tests/sd.d"], cwd=tmp, check=True)
+                        f"-I{root / 'views/source'}", f"-of={probe}", root / "tests/sd.d"],
+                       cwd=tmp, check=True)
         result = subprocess.run([probe], input="\n".join(inputs) + "\n", cwd=tmp,
                                 text=True, stdout=subprocess.PIPE, check=True)
 

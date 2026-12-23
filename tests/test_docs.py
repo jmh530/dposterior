@@ -29,12 +29,13 @@ auto x = 1;
             self.check("```d run=mri\nvoid main() {}\n```")
 
     def test_imports(self):
-        mir = ["-Isource", "-Imir/source", "-Ipackages/mir-algorithm/source"]
+        core = ["-Isource", "-Iviews/source"]
+        mir = [*core, "-Imir/source", "-Ipackages/mir-algorithm/source"]
         profiles = docs.example_imports(mir, Path("dstan"))
-        self.assertEqual(profiles["run=core"], ["-Isource"])
+        self.assertEqual(profiles["run=core"], core)
         self.assertEqual(profiles["run=mir"], mir)
-        self.assertEqual(profiles["run=functional"], ["-Isource", "-Ifunctional/source"])
-        self.assertEqual(profiles["run=dstan"], ["-Isource", f"-I{Path('dstan/source')}"])
+        self.assertEqual(profiles["run=functional"], [*core, "-Ifunctional/source"])
+        self.assertEqual(profiles["run=dstan"], [*core, f"-I{Path('dstan/source')}"])
 
     def test_links(self):
         program = "```d run=core\nvoid main() {}\n```\n"

@@ -1,0 +1,5 @@
+name "example-views"
+targetPath "../../build"
+dependency "dposterior:views" path="../.."
+targetType "executable"
+sourceFiles "app.d"

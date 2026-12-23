@@ -2,7 +2,7 @@
 
 ## DStan
 
-[posterior.result](source/posterior/result.d) adapts the DStan result representation for shared draw storage, named selection and reusable layouts. The original notice follows.
+[posterior.result](views/source/posterior/result.d) adapts the DStan result representation for shared draw storage, named selection and reusable layouts. The original notice follows.
 
 ```text
 BSD 3-Clause License

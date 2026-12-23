@@ -19,7 +19,7 @@ def check(ldc, cmdstand, dfft, directory):
 
     exe = directory / ("fit.exe" if sys.platform == "win32" else "fit")
     flags = ["-i", "-cov", "-preview=dip1000", f"-I{source_path(root / 'source')}",
-             f"-I{source_path(cmdstand / 'source')}"]
+             f"-I{source_path(root / 'views/source')}", f"-I{source_path(cmdstand / 'source')}"]
     if dfft:
         flags.extend(["--d-version=DPosteriorDfft", f"-I{source_path(dfft / 'source')}"])
     subprocess.run([ldc, *flags, f"-of={exe}", source_path(root / "tests/fft_fit.d")],
