@@ -5,6 +5,7 @@ Import `posterior` for the core API. A scalar matrix is indexed by
 chain, then iteration. Use sampling draws for inference. Named collections
 exclude saved warmup by default.
 
+$(H2 Core modules)
 $(UL
     $(LI $(LINK2 collection.html, Named collections and saved phases)
         built with `asDraws` or `fromPhases`.)
@@ -20,10 +21,15 @@ $(UL
         $(LINK2 probability.html, posterior probabilities).)
 )
 
+$(H2 Optional packages)
+The core includes draw views. For selection and transformations alone,
+a development checkout also provides `dposterior:views`.
+
 For Mir ndslice views, add the `dposterior:mir` dependency and import
-`posterior.mir` separately. Its documentation builds as `mir.html`.
+`posterior.mir` separately.
+
 For argument binding, add `dposterior:functional` and import
-`posterior.functional`. Its documentation builds as `functional.html`.
+`posterior.functional`.
 +/
 module posterior;
 public import posterior.diagnostics;

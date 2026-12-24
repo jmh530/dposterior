@@ -25,6 +25,24 @@ auto s = summarizeDraws!(Statistic.moments | Statistic.bulk)(
     x, work, [.05, .50, .95], q[]);
 ```
 
+### Choosing an interval
+
+For a central 90% credible interval, use `equalTailed(x, .90)`. To find the narrowest interval containing at least 90% of the draws, use `shortestInterval(x, .90)`.
+
+For N draws and probability p, a type 7 quantile interpolates at zero-based position `(N-1)*p` in the sorted draws. The endpoints give the sample extrema. Standalone and summary quantiles use the same interpolation, which stays between the two neighboring draws even when the exact result cannot be represented as a double.
+
+Equal-tailed intervals use probabilities `(1-mass)/2` and `(1+mass)/2`, with zero mass yielding the median. Interpolated endpoints need not be observed or deliver exact empirical coverage. For a one-sided 95% upper bound, request the 95th percentile. For a 95% lower bound, request the 5th percentile.
+
+The shortest interval scans consecutive windows of `ceil(N*mass)` observations for positive mass through one, breaking width ties toward the lower interval. A point mass may give width zero. A contiguous interval can span a low-density gap between modes. Estimating a potentially disjoint highest-density region would require density or discrete-probability assumptions beyond this operation.
+
+### Posterior probabilities
+
+How likely is an improvement of more than one unit? In the [group comparison](../README.md#compare-two-groups), first subtract control from treatment **within each draw** to preserve their shared uncertainty. Compute quantiles of those differences to get an interval for the effect. Subtracting the groups’ separate quantiles generally gives a different answer.
+
+For equally weighted draws, the fraction of differences above one estimates the probability of that improvement. `probability!(v => v > 1)(effect)` excludes ties. Use `>=` if equality counts. Empty, ragged or nonfinite input gives NaN.
+
+To estimate Monte Carlo error, replace each draw with 1 if the event occurred and 0 otherwise. Keep the original chain and iteration order and pass these indicator chains to `mcseMean`. If every indicator is the same, the error estimate is undefined.
+
 ### How summaries reuse work
 
 The median, MAD, requested quantiles, ranks and tail thresholds share one sorted array. R-hat and bulk ESS share normal scores. Folded ranks come from comparing sorted extremes around the central order statistics, preserving ties even for an unrepresentable median.
@@ -36,14 +54,6 @@ When scaling large draws down leaves a mean within one machine epsilon of zero i
 `Summary.mad` is 1.4826 times the median of the absolute deviations from the pooled median, following [R's default scaling](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/mad.html). This makes MAD comparable to SD for normal draws. A single draw or a strict majority of identical draws gives zero. All draws count, including the middle iteration of an odd-length chain. Requesting only `Statistic.mad` leaves `Summary.median` as NaN.
 
 Distances increase outward on either side of the median. A binary search finds the central distances in these two ordered sequences without sorting again or allocating another buffer. For an even count, the calculation accounts for half the gap between the central draws separately. This avoids rounding the center first, so results may differ from R when the midpoint is unrepresentable.
-
-### Choosing an interval
-
-For N draws and probability p, a type 7 quantile interpolates at zero-based position `(N-1)*p` in the sorted draws. The endpoints give the sample extrema. Standalone and summary quantiles use the same interpolation, which stays between the two neighboring draws even when the exact result cannot be represented as a double.
-
-Equal-tailed intervals use probabilities `(1-mass)/2` and `(1+mass)/2`, with zero mass yielding the median. Interpolated endpoints need not be observed or deliver exact empirical coverage. For a one-sided 95% upper bound, request the 95th percentile. For a 95% lower bound, request the 5th percentile.
-
-The shortest interval scans consecutive windows of `ceil(N*mass)` observations for positive mass through one, breaking width ties toward the lower interval. A point mass may give width zero. A contiguous interval can span a low-density gap between modes. Estimating a potentially disjoint highest-density region would require density or discrete-probability assumptions beyond this operation.
 
 ## Diagnostics
 
@@ -89,15 +99,19 @@ Tail ESS takes the smaller ESS at 5% and 95% and requires both estimates to be d
 
 ### Sampler diagnostics
 
-Use one post-warmup trace per call in saved iteration order. With thinning, event counts cover only retained transitions and successive energy values may be several transitions apart. Keep chains separate even when they have the same length. The functions process independent columns, so they neither align nor truncate traces. When comparing metrics for the same draws, check that the rows match.
+Divergences after warmup can signal biased exploration of the posterior. Reaching the maximum tree depth usually signals inefficient sampling. Low E-BFMI can indicate difficulty moving between energy levels. Review [Stan’s diagnostic guidance](https://mc-stan.org/learn-stan/diagnostics-warnings.html) when investigating these warnings.
 
-`countDivergences` counts ones in a binary trace. `countMaxDepthHits` counts finite nonnegative integer depths greater than or equal to the configured NUTS limit. Each returns a `Nullable!size_t`. A valid trace with no events gives zero. An empty trace, any invalid value or a nonpositive limit makes the affected count null. Check `isNull` before using `get`. Skip missing columns and leave depth hits unavailable when the limit is unknown. The largest observed depth cannot tell you the configured limit.
+Use one post-warmup trace per call, in saved iteration order. Keep chains separate even when they have the same length. If you thin the draws, the counts cover only retained transitions and successive energy values may be several transitions apart. Each function reads its own column. When comparing diagnostics, check that the rows match.
+
+The two event counters require a development checkout. `countDivergences` counts ones in a binary trace. `countMaxDepthHits` counts finite nonnegative integer depths greater than or equal to the configured NUTS limit. Both return a `Nullable!size_t`.
+
+A valid trace with no events gives zero. An empty trace, any invalid value or a nonpositive limit makes the affected count null. Check `isNull` before using `get`. Skip missing columns and leave depth hits unavailable when the limit is unknown. The largest observed depth cannot tell you the configured limit.
 
 ### Energy diagnostics
 
 [E-BFMI](https://arxiv.org/abs/1604.00695) takes one post-warmup energy series of length at least two. It divides the sum of squared successive changes by the sum of squared deviations from the mean. There is no chain split, concatenation or automatic energy-column selection.
 
-In this development checkout, `eBfmi` accepts `float`, `double` and `real` traces. It uses the trace's element type for both calculation and result. Choose the precision before calling. For example, write `eBfmi([1.0, 2.0, 4.0])` for a double-precision calculation. Integer traces require explicit conversion. Both DStan and CmdStanD already supply `double` energies.
+Version 0.1.1 computes and returns a `double`. In this development checkout, `eBfmi` accepts `float`, `double` and `real` traces. It uses the trace's element type for both calculation and result. Choose the precision before calling. For example, write `eBfmi([1.0, 2.0, 4.0])` for a double-precision calculation. Integer traces require explicit conversion. Both DStan and CmdStanD already supply `double` energies.
 
 [CmdStanR 1.0](https://github.com/stan-dev/cmdstanr/blob/v1.0.0/R/utils.R#L396-L432) requires at least three observations and scales this ratio by (n−1)/n. For energies `[1, 2, 3]`, DPosterior returns 1 and CmdStanR returns 2/3. Both leave the diagnostic undefined for constant energy.
 

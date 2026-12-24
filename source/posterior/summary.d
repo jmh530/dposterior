@@ -3,6 +3,25 @@ Summarize one quantity or a collection of posterior draws.
 Choose statistics at compile time with `Statistic` flags. Supply finite,
 equal-length chains. Reuse a workspace across successive calls and give
 concurrent calls separate storage.
+
+$(H2 Choosing a summary)
+$(TABLE
+    $(TR $(TH Input) $(TH Call) $(TH Output))
+    $(TR $(TD One scalar across chains)
+        $(TD $(LINK2 #summarizeDraws,`summarizeDraws`))
+        $(TD One Summary plus optional quantiles in a caller buffer))
+    $(TR $(TD Named draws or a selection)
+        $(TD $(LINK2 #summarizeDraws.2,`summarizeDraws`))
+        $(TD An allocated array in selection order))
+    $(TR $(TD A batch of scalar matrices)
+        $(TD $(LINK2 #summarizeParameters,`summarizeParameters`))
+        $(TD One Summary per parameter in caller storage))
+)
+
+Use $(LINK2 #Statistic,`Statistic`) to request only the fields you need.
+Unrequested fields in $(LINK2 #Summary,`Summary`) remain NaN.
+For a single interval or diagnostic, call the estimator directly in
+`posterior.interval` or `posterior.diagnostics`.
 +/
 module posterior.summary;
 

@@ -30,7 +30,19 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 */
-/// Contiguous inference results and named variables.
+/++
+Contiguous inference results and named variables.
+
+$(H2 From storage to a variable)
+Start with $(LINK2 #Draws,`Draws`) for a flat buffer in chain, saved row,
+column order. Select a name to get a borrowed $(LINK2 #Variable,`Variable`).
+Use $(LINK2 #Variable.component,`component`) to isolate a scalar before
+running diagnostics. Named access skips saved warmup by default.
+
+For repeated fits with identical column names and order, construct a
+$(LINK2 #DrawLayout,`DrawLayout`) once and $(LINK2 #DrawLayout.bind,bind)
+each new buffer. Keep that buffer alive while using its views.
++/
 module posterior.result;
 
 import posterior.collection;

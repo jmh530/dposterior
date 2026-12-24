@@ -1,4 +1,11 @@
-/// Estimate event probabilities from equally weighted draws. A nonfinite draw makes the estimate undefined.
+/++
+Estimate event probabilities from equally weighted draws.
+
+Use $(LINK2 #_probability,probability) for a predicate on one quantity or
+$(LINK2 #probabilityGreater,`probabilityGreater`) for a strict comparison
+of two quantities from the same draws. A nonfinite draw makes the estimate
+undefined. Neither operation needs a sorting buffer.
++/
 module posterior.probability;
 
 import posterior.draws : isChains, paired, pooled;

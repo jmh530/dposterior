@@ -6,6 +6,11 @@ To reuse scratch space, supply a separate buffer with room for one double per
 observation. Each call overwrites that buffer. Omitting it allocates temporary
 storage. Empty or unequal-length chains, nonfinite values, invalid arguments
 or insufficient scratch space give a NaN estimate or two NaN endpoints.
+
+Use $(LINK2 #posteriorQuantile,`posteriorQuantile`) for a single cutoff,
+$(LINK2 #equalTailed,`equalTailed`) for a central credible interval or
+$(LINK2 #shortestInterval,`shortestInterval`) for the narrowest sample window.
+To estimate the mass above a fixed cutoff, use `posterior.probability`.
 +/
 module posterior.interval;
 

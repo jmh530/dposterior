@@ -3,6 +3,12 @@ Select variables and switch between sampling, saved warmup and all saved rows.
 By default, each scalar column exposes only sampling rows, indexed by chain
 and iteration. The collection owns its name index and borrows the observations.
 Keep the underlying storage alive and its shape stable while using a view.
+
+Use $(LINK2 #asDraws,`asDraws`) for a single buffer or
+$(LINK2 #fromPhases,`fromPhases`) for separate phases.
+Choose a $(LINK2 #SamplePhase,`SamplePhase`) and use
+$(LINK2 #DrawCollection.select,`select`) to retain a subset of columns.
+For variables with component dimensions, see `posterior.result`.
 +/
 module posterior.collection;
 

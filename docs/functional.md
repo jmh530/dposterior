@@ -2,7 +2,7 @@
 
 [Back to DPosterior](../README.md) · [Binding example](../examples/binding/app.d) · [Lifetime and evaluation](#lifetime-and-evaluation)
 
-Use `bindArgs` when several calls share an argument. For example, bind a probability once to turn `posteriorQuantile` into a lower-quartile estimator.
+Use [`bindArgs`](../functional/source/posterior/functional.d) when several calls share an argument. For example, bind a probability once to turn `posteriorQuantile` into a lower-quartile estimator.
 
 The `dposterior:functional` package works on its own. The example also uses the core estimators, so add both dependencies to `dub.sdl`.
 
