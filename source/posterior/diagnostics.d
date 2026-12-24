@@ -1,11 +1,49 @@
 /++
 Markov chain Monte Carlo diagnostics for one scalar quantity.
 
-For R-hat, effective sample size (ESS) and Monte Carlo standard error
-(MCSE), pass equal-length chains indexed by chain and then by iteration.
+$(H2 Choosing a diagnostic)
+For estimates of one quantity, supply sampling chains in iteration order.
+Monte Carlo standard error (MCSE) is in the units of the estimate.
+Effective sample size (ESS) measures sampling efficiency.
+
+$(TABLE
+    $(TR $(TH Quantity) $(TH Diagnostics))
+    $(TR $(TD Agreement between chains)
+        $(TD $(LINK2 #rhat,`rhat`), $(LINK2 #splitRhat,`splitRhat`)))
+    $(TR $(TD Center and tails)
+        $(TD $(LINK2 #essBulk,`essBulk`), $(LINK2 #essTail,`essTail`)))
+    $(TR $(TD Mean)
+        $(TD $(LINK2 #mcseMean,`mcseMean`), $(LINK2 #essMean,`essMean`)))
+    $(TR $(TD Standard deviation)
+        $(TD $(LINK2 #mcseSd,`mcseSd`), $(LINK2 #essSd,`essSd`)))
+    $(TR $(TD Quantile at an interior probability)
+        $(TD $(LINK2 #mcseQuantile,`mcseQuantile`), $(LINK2 #essQuantile,`essQuantile`)))
+    $(TR $(TD Visits between two probability bounds)
+        $(TD $(LINK2 #essLocal,`essLocal`)))
+)
+
+$(H2 Sampler diagnostics)
+Pass one trace from one chain at a time. The two event counters require
+a development checkout.
+
+$(TABLE
+    $(TR $(TH Input) $(TH Estimator))
+    $(TR $(TD Binary divergence flags) $(TD $(LINK2 #countDivergences,`countDivergences`)))
+    $(TR $(TD Tree depths and configured limit) $(TD $(LINK2 #countMaxDepthHits,`countMaxDepthHits`)))
+    $(TR $(TD Floating-point energies) $(TD $(LINK2 #eBfmi,`eBfmi`)))
+)
+
+$(H2 Input order and storage)
+Reuse $(LINK2 #McmcWorkspace,`McmcWorkspace`) across successive estimates.
+Use $(LINK2 #relativeEss,`relativeEss`) to divide an ESS estimate by the
+number of draws retained after splitting. Odd lengths exclude the middle
+draw of each chain.
+
+For R-hat, ESS and MCSE, pass equal-length chains indexed by chain,
+then iteration.
 Exclude warmup first. The chains can use separate buffers or a strided
 matrix. Each estimator reads the values as doubles without reordering them.
-For sampler diagnostics, pass one retained series from one chain at a time.
+
 The event counts and E-BFMI need no workspace. They read borrowed storage
 only during the call and count or difference only the draws saved after thinning.
 

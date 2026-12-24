@@ -1,4 +1,4 @@
-# dposterior
+# DPosterior
 
 DPosterior summarizes posterior draws and computes Markov chain Monte Carlo (MCMC) diagnostics in D. The core uses only Phobos. You can work directly with arrays, strided columns or separate chain buffers.
 
@@ -10,7 +10,7 @@ Add the core library to your project's `dub.sdl`.
 dependency "dposterior" version="~>0.1.1"
 ```
 
-To try the [core example](examples/core/app.d) from a checkout, run
+You can now run the [summary program](#summarize-posterior-draws) in your project. To try the [core example](examples/core/app.d) without setting up a project, use the repository checkout.
 
 ```sh
 git clone https://github.com/jmh530/dposterior.git
@@ -18,7 +18,9 @@ cd dposterior
 dub run --root=examples/core
 ```
 
-If you only need to store, select or transform draws, the [views subpackage](docs/usage.md#draw-views-only) is available from a checkout.
+The summary and paired comparison below work with DUB release **0.1.1**.
+
+These docs follow `master`. Use a [local checkout](docs/usage.md#local-checkout) for the standalone [views subpackage](docs/usage.md#draw-views-only) and the [sampler event counters](docs/usage.md#check-one-sampler-chain). See [unreleased changes](CHANGELOG.md#unreleased) for differences in energy diagnostics.
 
 ## Summarize posterior draws
 
@@ -48,7 +50,7 @@ What is the probability that treatment improves the outcome by more than one uni
 dub run --root=examples/analysis
 ```
 
-The example saves 50 warmup rows per chain. Named access skips them, leaving 4,000 sampling draws per group. This excerpt uses the same workspace for the effect as for each group.
+The example saves 50 warmup rows per chain. Looking up `"treatment"` and `"control"` by name skips those rows, leaving 4,000 sampling draws per group. The example reuses the same workspace for both groups and their difference.
 
 ```d
 auto effect = paired!((t, c) => t - c)(fit["treatment"], fit["control"]);
@@ -57,9 +59,11 @@ auto summary = summarizeDraws(effect, work, [.05, .95], bounds[]);
 auto probabilityAboveOne = probability!(v => v > 1)(effect);
 ```
 
-In this simulation, 74.4% of the effects exceed one unit. The central 90% interval runs from −0.47 to 4.42, so it still includes zero.
+In this simulation, **74.4%** of the paired differences exceed one unit. The central 90% credible interval runs from −0.47 to 4.42. It includes zero even though most draws favor treatment. See [posterior probabilities](docs/analysis.md#posterior-probabilities) for how to estimate the probability of crossing a threshold.
 
-## Guides and examples
+## Guides and API reference
+
+Start with the [core API](source/posterior/package.d) or [build the searchable documentation](site/README.md). The core includes draw views and estimators. Add Mir for slice adapters or the standalone functional package for argument binding.
 
 | Task | Start here |
 | --- | --- |

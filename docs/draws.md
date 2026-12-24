@@ -2,6 +2,10 @@
 
 [Back to DPosterior](../README.md) · [Saved phases](#selecting-phases-and-variables) · [Column layouts](#reusing-a-column-layout) · [Pairing](#pairing-draws)
 
+A chain is one run of the sampler. An iteration identifies a step within that run. Keep the saved rows in time order within each chain. Exclude warmup, when the sampler may still be adapting, before estimating posterior quantities. If you pass raw arrays, DPosterior cannot tell which rows are warmup.
+
+The core includes the views used here. For storage and selection alone, see [draw views only](usage.md#draw-views-only).
+
 For a single quantity, use `x[chain][iteration]`. Each chain must have the same positive length. Wrap a single chain in an array. If you have a forward-only iterator, collect it first so estimators can read each value more than once. Pass slices of large static arrays to avoid copying them.
 
 For several variables in a flat buffer, use `asDraws` with the shape `[chains, savedRows, columns]`. Each saved row contains all the columns for one iteration. The view borrows the observations. Keep the buffer alive and its shape stable while using it.

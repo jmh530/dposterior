@@ -1,4 +1,11 @@
-/// Optional zero-copy adapters. Import posterior separately for estimators.
+/++
+Zero-copy adapters in `dposterior:mir`. Import `posterior` separately for estimators.
+
+Use $(LINK2 #asDraws,`asDraws`) to name columns of a Mir cube.
+In the other direction, use $(LINK2 #asMir,`asMir`) for a result or
+$(LINK2 #asSlice,`asSlice`) for one variable. Keep the underlying storage
+alive and stable while using the returned views.
++/
 module posterior.mir;
 
 import posterior.collection : SamplePhase, collection, DrawCollection;

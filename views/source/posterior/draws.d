@@ -3,6 +3,11 @@ Read columns, pool chains or transform matching draws without copying slices.
 Views store their inputs by value. Pass slices of large static arrays to
 avoid copying the elements. Keep the backing storage alive and its shape
 stable, and use only indices within each view's length.
+
+Use $(LINK2 #drawColumn,`drawColumn`) for strided storage and
+$(LINK2 #paired,`paired`) to transform two quantities at matching indices.
+Keep chain boundaries for diagnostics. Use $(LINK2 #pooled,`pooled`)
+only when the operation can treat the draws as one series.
 +/
 module posterior.draws;
 

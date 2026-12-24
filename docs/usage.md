@@ -6,6 +6,7 @@ Start with `import posterior;` to use all seven core modules. For a smaller set 
 
 | Question | Operation |
 | --- | --- |
+| Which estimates should I report together? | [Summarize one quantity](#summarize-one-quantity) with `summarizeDraws` or [summarize a batch](draws.md#working-directly-with-storage) with `summarizeParameters`. |
 | Where is most of the posterior mass? | `equalTailed(x, .90)` gives the central 90% interval. `shortestInterval(x, .90)` searches for the narrowest contiguous interval. |
 | How often does a draw meet a condition? | `probability!(v => v > 3)(x)` gives the fraction above three. |
 | How do two quantities differ within a draw? | [Pair values by chain and iteration](draws.md#pairing-draws) before summarizing the difference. |
@@ -33,7 +34,7 @@ void main()
 
 The default summary already includes the median and scaled median absolute deviation (MAD). Selecting just those fields skips the diagnostics. For many quantities, see [batch summaries](draws.md#working-directly-with-storage).
 
-In the [paired example](../examples/analysis/app.d), `essLocal(effect, .25, .5, work)` measures how efficiently the chains visit the second quartile. Use `relativeEss(effect, s.bulk)` to express bulk ESS per retained draw. See [local ESS](analysis.md#local-ess) and [relative ESS](analysis.md#relative-ess) for boundaries and denominators.
+In the [paired example](../examples/analysis/app.d), `essLocal(effect, .25, .5, work)` measures how efficiently the chains visit the second quartile. Use `relativeEss(effect, s.bulk)` to express bulk ESS per draw retained after splitting. See [local ESS](analysis.md#local-ess) and [relative ESS](analysis.md#relative-ess) for boundaries and denominators.
 
 ## Check one sampler chain
 
@@ -59,13 +60,13 @@ The first saved row is warmup. Of the three retained rows, one diverged and two 
 
 | Import | Operations |
 | --- | --- |
-| `posterior.diagnostics` | `splitRhat`, `rhat`, `essBulk`, `essTail`, `essMean`, `essSd`, `essQuantile`, `essLocal`, `relativeEss`, `mcseMean`, `mcseSd`, `mcseQuantile`, `countDivergences`, `countMaxDepthHits`, `eBfmi` |
-| `posterior.summary` | `summarizeDraws`, `summarizeParameters`, `Statistic` flags and `Summary` |
-| `posterior.interval` | `posteriorQuantile`, `equalTailed`, `shortestInterval` |
-| `posterior.probability` | `probability!predicate`, `probabilityGreater` |
-| `posterior.collection` | `asDraws`, `fromPhases`, phase and variable selection |
-| `posterior.result` | `Draws`, `DrawLayout`, `Variable`, shared storage and component lookup |
-| `posterior.draws` | `drawColumn`, `pooled`, `paired!fun` |
+| [`posterior.diagnostics`](../source/posterior/diagnostics.d) | `splitRhat`, `rhat`, `essBulk`, `essTail`, `essMean`, `essSd`, `essQuantile`, `essLocal`, `relativeEss`, `mcseMean`, `mcseSd`, `mcseQuantile`, `countDivergences`, `countMaxDepthHits`, `eBfmi` |
+| [`posterior.summary`](../source/posterior/summary.d) | `summarizeDraws`, `summarizeParameters`, `Statistic` flags and `Summary` |
+| [`posterior.interval`](../source/posterior/interval.d) | `posteriorQuantile`, `equalTailed`, `shortestInterval` |
+| [`posterior.probability`](../source/posterior/probability.d) | `probability!predicate`, `probabilityGreater` |
+| [`posterior.collection`](../views/source/posterior/collection.d) | `asDraws`, `fromPhases`, phase and variable selection |
+| [`posterior.result`](../views/source/posterior/result.d) | `Draws`, `DrawLayout`, `Variable`, shared storage and component lookup |
+| [`posterior.draws`](../views/source/posterior/draws.d) | `drawColumn`, `pooled`, `paired!fun` |
 
 Invalid floating-point estimates return NaN. Unavailable event counts return null. See [definitions and numerical limits](analysis.md) before interpreting results for short, discrete or antithetic series. DPosterior supplies no model-specific warning thresholds.
 

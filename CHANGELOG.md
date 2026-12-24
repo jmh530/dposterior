@@ -4,6 +4,8 @@
 
 The new `dposterior:views` subpackage provides draw storage, selection and transformations without building the statistical modules. The main package still exports the same API. When compiling the core directly, add `-Iviews/source` alongside `-Isource`.
 
+Added `countDivergences` and `countMaxDepthHits` for individual sampling chains. The [E-BFMI estimator](docs/analysis.md#energy-diagnostics) now uses the energy trace’s floating-point type for both the calculation and the result. Version 0.1.1 returned `double`. Convert integer energies to a floating-point type before calling `eBfmi`.
+
 Fixed rounding of subnormal means and sample standard deviations on LDC. Two distinct draws near zero could produce a sample standard deviation of zero.
 
 ## 0.1.1 (2026-12-20)

@@ -8,7 +8,7 @@ If you already have a two-dimensional Mir slice indexed by chain and iteration, 
 dependency "dposterior:mir" version="~>0.1.1"
 ```
 
-The adapter includes the core library. Use `import posterior;` for the estimators and `import posterior.mir;` for the adapters. From a checkout, run `dub run --root=examples/mir`.
+The adapter includes the core library. Use `import posterior;` for the estimators and `import posterior.mir;` for the [adapters](../mir/source/posterior/mir.d). From a checkout, run `dub run --root=examples/mir`.
 
 ## Named draws
 

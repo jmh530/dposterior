@@ -1,6 +1,10 @@
 /++
 Fix some arguments of a function and supply the rest when you call it.
 This module is available separately in the `dposterior:functional` package.
+
+Use $(LINK2 #bindArgs,`bindArgs`) for trailing arguments. Insert
+$(LINK2 #Unbound,`Unbound`) at each position the caller should supply
+when fixing an earlier argument.
 +/
 module posterior.functional;
 

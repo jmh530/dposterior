@@ -27,6 +27,8 @@ dub run --root=examples/views --build=release --skip-registry=all
 
 ## Check the documentation
 
+[Build the documentation site](site/README.md) to review the guides, search and API together. The site build validates generated links. Run the example checks separately.
+
 The Ubuntu DMD job checks local links in tracked Markdown files, generates a fresh Ddoc page for each public module and runs standalone D examples. It skips external links.
 
 For a complete program, put `d run=core` after the opening backticks. Use `d run=mir`, `d run=functional` or `d run=dstan` if the program also needs that package. The checker compiles each program with the selected dependencies and runs its assertions. Use plain `d` for fragments that need surrounding code.
@@ -50,7 +52,7 @@ dub build :mir --build=docs
 dub build :functional --build=docs
 ```
 
-Open `docs/package.html` for the core API, `docs/mir.html` for the Mir adapter and `docs/functional.html` for argument binding. Check that the generated links and examples work before submitting documentation changes.
+For this native Ddoc build, open `docs/package.html` for the core API, `docs/mir.html` for the Mir adapter and `docs/functional.html` for argument binding. Check that the generated links and examples work before submitting documentation changes.
 
 ## Changes to estimators and views
 
