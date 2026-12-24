@@ -2,6 +2,8 @@
 
 DPosterior summarizes posterior draws and computes Markov chain Monte Carlo (MCMC) diagnostics in D. The core uses only Phobos. You can work directly with arrays, strided columns or separate chain buffers.
 
+[Documentation](https://jmh530.github.io/dposterior/) · [API reference](https://jmh530.github.io/dposterior/posterior.html) · [DUB package](https://code.dlang.org/packages/dposterior)
+
 ## Get started
 
 Add the core library to your project's `dub.sdl`.
