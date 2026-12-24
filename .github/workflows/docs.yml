@@ -1,0 +1,68 @@
+name: Documentation
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: documentation-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dlang-community/setup-dlang@5d239e99bc553874d9362e7e6aeeac9454b6789f # v2
+        with:
+          compiler: dmd-2.114.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: libmir/mir-algorithm
+          ref: ba6d483de5024101d15e3609bd5f3461e4aa1d3a # v3.22.5
+          path: build/mir-algorithm
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: libmir/mir-core
+          ref: 4397b03a804b0368100e99252016c7b32aa562d1 # v1.7.4
+          path: build/mir-core
+          persist-credentials: false
+      - name: Build the documentation site
+        run: |
+          dmd=$(command -v "$DC")
+          "$dmd" --version
+          test ! -e build/site
+          dub run ddoc-site@0.2.1 --compiler="$dmd" -- build --output build/site \
+            --import views/source --import mir/source --import functional/source \
+            --import build/mir-algorithm/source --import build/mir-core/source \
+            --compiler "$dmd"
+          for page in index draws analysis posterior posterior.result posterior.summary posterior.mir posterior.functional preview; do
+            test -s "build/site/$page.html"
+          done
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name == 'push' && github.repository == 'jmh530/dposterior'
+        with:
+          path: build/site
+
+  deploy:
+    name: Deploy documentation
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'jmh530/dposterior'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

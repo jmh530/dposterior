@@ -30,3 +30,5 @@ dub run ddoc-site@0.2.1 -- check --import views/source --import mir/source --imp
 ```
 
 Also run the [documentation tests](../CONTRIBUTING.md#check-the-documentation) to compile and execute the examples. Their Markdown link check covers Git-tracked files, so include new files in the index before checking links.
+
+The [documentation workflow](../.github/workflows/docs.yml) builds the site for each pull request. Only pushes to `master` in `jmh530/dposterior` deploy to GitHub Pages.
