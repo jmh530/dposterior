@@ -1,5 +1,5 @@
 name "views"
-homepage "https://github.com/jmh530/dposterior"
+homepage "https://jmh530.github.io/dposterior/"
 authors "John Michael Hall (maintainer)"
 description "Select, pool and transform posterior draws without copying observations"
 license "BSD-3-Clause"

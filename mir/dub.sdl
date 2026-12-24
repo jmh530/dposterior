@@ -1,5 +1,5 @@
 name "mir"
-homepage "https://github.com/jmh530/dposterior"
+homepage "https://jmh530.github.io/dposterior/"
 authors "John Michael Hall (maintainer)"
 description "Analyze Mir ndslices and expose posterior draws as zero-copy Mir views"
 license "BSD-3-Clause"
