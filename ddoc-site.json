@@ -1,0 +1,99 @@
+{
+  "name": "DPosterior",
+  "repository": "https://github.com/jmh530/dposterior",
+  "branch": "master",
+  "home": {
+    "path": "README.md",
+    "title": "Overview",
+    "intro": "site/intro.html",
+    "startAt": "get-started"
+  },
+  "guides": [
+    {
+      "path": "docs/usage.md",
+      "title": "Choosing an operation",
+      "icon": "terminal"
+    },
+    {
+      "path": "docs/draws.md",
+      "title": "Working with draws",
+      "icon": "layers"
+    },
+    {
+      "path": "docs/analysis.md",
+      "title": "Summaries and diagnostics",
+      "icon": "wave"
+    },
+    {
+      "path": "docs/clients.md",
+      "title": "DStan and CmdStanD",
+      "icon": "plug"
+    },
+    {
+      "path": "docs/functional.md",
+      "title": "Argument binding",
+      "icon": "code"
+    },
+    {
+      "path": "docs/mir.md",
+      "title": "Mir integration",
+      "icon": "box"
+    },
+    {
+      "path": "docs/validation.md",
+      "title": "Validation",
+      "icon": "history"
+    }
+  ],
+  "api": [
+    {
+      "path": "source/posterior/package.d",
+      "overview": true
+    },
+    {
+      "path": "views/source/posterior/collection.d"
+    },
+    {
+      "path": "source/posterior/diagnostics.d"
+    },
+    {
+      "path": "views/source/posterior/draws.d"
+    },
+    {
+      "path": "source/posterior/interval.d"
+    },
+    {
+      "path": "source/posterior/probability.d"
+    },
+    {
+      "path": "views/source/posterior/result.d"
+    },
+    {
+      "path": "source/posterior/summary.d"
+    },
+    {
+      "path": "mir/source/posterior/mir.d"
+    },
+    {
+      "path": "functional/source/posterior/functional.d"
+    }
+  ],
+  "project": [
+    {
+      "path": "CHANGELOG.md",
+      "title": "Changelog",
+      "icon": "history"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "title": "Contributing",
+      "icon": "branch"
+    },
+    {
+      "path": "site/README.md",
+      "title": "Build the docs",
+      "icon": "terminal",
+      "slug": "preview"
+    }
+  ]
+}

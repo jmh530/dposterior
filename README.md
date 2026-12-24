@@ -63,7 +63,7 @@ In this simulation, **74.4%** of the paired differences exceed one unit. The cen
 
 ## Guides and API reference
 
-Start with the [core API](source/posterior/package.d). The core includes draw views and estimators. Add Mir for slice adapters or the standalone functional package for argument binding.
+Start with the [core API](source/posterior/package.d) or [build the searchable documentation](site/README.md). The core includes draw views and estimators. Add Mir for slice adapters or the standalone functional package for argument binding.
 
 | Task | Start here |
 | --- | --- |

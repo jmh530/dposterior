@@ -1,0 +1,61 @@
+<style>
+.dp-intro {
+  --sea:#00796e;
+  --bound:#b95318;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:12px;
+  align-items:center;
+  padding:16px 0;
+}
+.dark .dp-intro { --sea:#63dfc9; --bound:#ffb269 }
+.dp-intro h1 { font-size:clamp(40px,4.3vw,66px); line-height:1.05; letter-spacing:-.055em; margin:14px 0 18px }
+.dp-intro span,.dp-intro svg { color:var(--sea) }
+.dp-intro svg { width:100%; display:block }
+.dp-intro p { color:var(--muted); font-size:17px; line-height:1.55; max-width:400px }
+.dp-intro .dp-version { font-size:12px; text-transform:uppercase; letter-spacing:1.5px; font-weight:700; color:var(--sea); margin:0 }
+.dp-links { display:flex; flex-wrap:wrap; gap:10px; margin-top:24px }
+.dp-links a { text-decoration:none; font-size:15px; font-weight:600; padding:10px 16px; border-radius:8px; border:1px solid var(--line); color:var(--ink) }
+.dp-links a:first-child { color:white; background:#00796e; border-color:#00796e }
+.dp-links a:hover { box-shadow:0 0 0 2px var(--sea) }
+.dp-links a:focus-visible { outline:3px solid var(--bound); outline-offset:4px }
+@media(max-width:760px) {
+  .dp-intro { grid-template-columns:1fr; padding:0 }
+  .dp-intro svg { max-width:330px; margin:auto }
+  .dp-intro h1 { font-size:clamp(34px,10.5vw,48px) }
+  .dp-links a { font-size:14px; padding:9px 12px }
+}
+</style>
+<section class="dp-intro">
+  <div>
+    <p class="dp-version">DPosterior · Development version</p>
+    <h1>Posterior draws<br><span>in D</span></h1>
+    <p>Summarize uncertainty, compare groups and check how well your chains explore the posterior.</p>
+    <div class="dp-links">
+      <a href="#get-started">Quick start ↓</a>
+      <a href="posterior.html">API reference →</a>
+    </div>
+  </div>
+  <svg viewBox="0 0 400 220" role="img" aria-label="Illustrative posterior density with the central 90% shaded between the fifth and ninety-fifth percentiles.">
+    <defs>
+      <linearGradient id="shade" x2="0" y2="1">
+        <stop stop-color="currentColor" stop-opacity=".54"/>
+        <stop offset="1" stop-color="currentColor" stop-opacity=".08"/>
+      </linearGradient>
+      <path id="density" d="M10 174 C50 172 72 165 100 136 S151 23 200 23 S272 107 300 136 S350 172 390 174"/>
+      <clipPath id="central"><rect x="100" width="200" height="175"/></clipPath>
+    </defs>
+    <use href="#density" fill="url(#shade)" clip-path="url(#central)"/>
+    <path d="M10 175H390" stroke="currentColor" opacity=".5"/>
+    <use href="#density" stroke="currentColor" fill="none" stroke-width="3.5"/>
+    <path d="M100 136V180M300 136V180" stroke="var(--bound)" stroke-width="2" stroke-dasharray="4 3"/>
+    <path d="M100 175H300" stroke="currentColor" stroke-width="3"/>
+    <g fill="var(--bound)"><circle cx="100" cy="175" r="4"/><circle cx="300" cy="175" r="4"/></g>
+    <g text-anchor="middle" fill="var(--ink)" font-size="15">
+      <text x="100" y="201">5th percentile</text>
+      <text x="300" y="201">95th percentile</text>
+      <text x="200" y="114" font-size="27" font-weight="650">90%</text>
+      <text x="200" y="135">credible interval</text>
+    </g>
+  </svg>
+</section>
