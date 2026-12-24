@@ -6,6 +6,7 @@ permissions:
 jobs:
   unit:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -48,12 +49,30 @@ jobs:
         env:
           DFLAGS: -unittest -preview=dip1000 -preview=dip1008
         run: dub test :functional --d-version=PosteriorDIP1000 --skip-registry=all "--compiler=${{ env.DC }}"
-      - name: Run the release consumer with dfft from the DUB registry
-        run: dub run --root=examples/dfft --build=release "--compiler=${{ env.DC }}"
+      - name: Fetch Mir and dfft dependencies from the DUB registry
+        timeout-minutes: 4
+        shell: python
+        run: |
+          import os
+          import subprocess
+          import time
+
+          subprocess.run(["dub", "--version"], check=True)
+          # The combined example pulls in both dependency trees without building them.
+          command = ["dub", "describe", "--root=examples/mir-dfft", "--import-paths",
+                     "--compiler=" + os.environ["DC"]]
+          try:
+              subprocess.run(command, check=True, timeout=90)
+          except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+              print(f"::warning::{error}. Retrying dependency resolution in 5 seconds.", flush=True)
+              time.sleep(5)
+              subprocess.run(command, check=True, timeout=90)
+      - name: Run the release consumer with dfft
+        run: dub run --root=examples/dfft --build=release --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Test the Mir adapter
-        run: dub test :mir "--compiler=${{ env.DC }}"
+        run: dub test :mir --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Check the treatment effect with Mir draws and dfft
-        run: dub run --root=examples/mir-dfft --build=release "--compiler=${{ env.DC }}"
+        run: dub run --root=examples/mir-dfft --build=release --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Check out DStan v0.2.0 for the documented client example
         if: runner.os == 'Linux' && startsWith(matrix.dc, 'dmd-')
         uses: actions/checkout@v4
@@ -71,11 +90,11 @@ jobs:
         if: startsWith(matrix.dc, 'dmd-')
         env:
           DFLAGS: -unittest -preview=dip1000
-        run: dub test :mir "--compiler=${{ env.DC }}"
+        run: dub test :mir --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Check named Mir access in @nogc code with DIP1008
         env:
           DFLAGS: -unittest -preview=dip1000 -preview=dip1008
-        run: dub test :mir --d-version=PosteriorDIP1008 "--compiler=${{ env.DC }}"
+        run: dub test :mir --d-version=PosteriorDIP1008 --skip-registry=all "--compiler=${{ env.DC }}"
       - name: Check out dfft v0.3.0 for direct compiler tests
         uses: actions/checkout@v4
         with:

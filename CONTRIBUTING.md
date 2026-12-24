@@ -13,7 +13,23 @@ dub test :functional --skip-registry=all
 dub test :mir
 ```
 
-Run the [paired example](examples/analysis/app.d) with `dub run --root=examples/analysis`. For changes to autocorrelation calculations, also run `dub run --root=examples/dfft --build=release`. See the [CI workflow](.github/workflows/test.yml) for the compiler matrix and the [validation guide](docs/validation.md) for reference values and platform-specific commands.
+Run the [paired example](examples/analysis/app.d) with `dub run --root=examples/analysis`. For changes to autocorrelation calculations, also run the dfft examples below. See the [CI workflow](.github/workflows/test.yml) for the compiler matrix and the [validation guide](docs/validation.md) for reference values and platform-specific commands.
+
+### Test Mir and dfft offline
+
+The combined example depends on both Mir and dfft. Run this command with registry access to populate the DUB cache without compiling the example.
+
+```sh
+dub describe --root=examples/mir-dfft --import-paths
+```
+
+Using the same cache, run the checks offline as CI does.
+
+```sh
+dub run --root=examples/dfft --build=release --skip-registry=all
+dub test :mir --skip-registry=all
+dub run --root=examples/mir-dfft --build=release --skip-registry=all
+```
 
 ### Test draw views in isolation
 
